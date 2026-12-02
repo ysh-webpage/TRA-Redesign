@@ -1,0 +1,253 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import PayloadInspector from "@/components/PayloadInspector.vue";
+import StationSelect from "@/components/StationSelect.vue";
+import { useTraApp } from "@/composables/useTraApp";
+import { extractSeatDiscountTags, type FormattedDiscountTag } from "@/lib/discounts";
+import type { SaleDateCheckResult } from "@/lib/traClient";
+
+const { sharedQuery, swapStations, createClient, ensureBookableDate } = useTraApp();
+
+const startTime = ref("00:00");
+const endTime = ref("23:59");
+const trainNosInput = ref("");
+const ticketCount = ref(1);
+const bicycleCount = ref(0);
+const parentChildCount = ref(0);
+const wheelchairCount = ref(0);
+const trainType = ref<"NORMAL" | "BUSINESS_CAR" | "BICYCLE_TRAIN">("NORMAL");
+const favSeat = ref<"NONE" | "TABLE" | "AISLE" | "WINDOW">("NONE");
+const nonReservedSeat = ref(false);
+const orderEarlyBird = ref(false);
+const customerId = ref("");
+
+const loading = ref(false);
+const errorMsg = ref("");
+const checkResult = ref<SaleDateCheckResult | null>(null);
+const rawResp = ref<Record<string, unknown> | null>(null);
+
+const trainTypeItems = [
+  { title: "一般車廂 (NORMAL)", value: "NORMAL" },
+  { title: "商務車廂 / 騰雲座艙 (BUSINESS_CAR)", value: "BUSINESS_CAR" },
+  { title: "兩鐵列車 (BICYCLE_TRAIN)", value: "BICYCLE_TRAIN" },
+];
+
+const favSeatItems = [
+  { title: "無偏好 (NONE)", value: "NONE" },
+  { title: "桌型座位 (TABLE)", value: "TABLE" },
+  { title: "靠走道 (AISLE)", value: "AISLE" },
+  { title: "靠窗 (WINDOW)", value: "WINDOW" },
+];
+
+interface SeatRow {
+  trainNo: string;
+  startTime: string;
+  arriveTime: string;
+  adultTktPrice: unknown;
+  halfTktPrice: unknown;
+  isHaveSeat: boolean;
+  hasStand: boolean;
+  discountTags: FormattedDiscountTag[];
+}
+
+const rows = computed<SeatRow[]>(() => {
+  const data = rawResp.value?.data;
+  if (!Array.isArray(data)) return [];
+  return data.map((item: Record<string, unknown>) => ({
+    trainNo: String(item.trainNo ?? ""),
+    startTime: String(item.startTime ?? ""),
+    arriveTime: String(item.arriveTime ?? ""),
+    adultTktPrice: item.adultTktPrice ?? "-",
+    halfTktPrice: item.halfTktPrice ?? "-",
+    isHaveSeat: Boolean(item.isHaveSeat),
+    hasStand: Boolean(item.hasStand),
+    discountTags: extractSeatDiscountTags(item),
+  }));
+});
+
+function parsedTrainNos(): string[] {
+  return trainNosInput.value
+    .split(/[\s,、]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function submit() {
+  loading.value = true;
+  errorMsg.value = "";
+  checkResult.value = null;
+  rawResp.value = null;
+  try {
+    if (!sharedQuery.fromStation || !sharedQuery.toStation) {
+      throw new Error("請選擇起站與訖站");
+    }
+    const client = createClient();
+    checkResult.value = await ensureBookableDate(client, sharedQuery.date);
+    rawResp.value = await client.querySeats({
+      startStation: sharedQuery.fromStation,
+      endStation: sharedQuery.toStation,
+      date: sharedQuery.date,
+      startTime: startTime.value,
+      endTime: endTime.value,
+      trainNos: parsedTrainNos(),
+      ticketCount: Number(ticketCount.value) || 1,
+      bicycleCount: Number(bicycleCount.value) || 0,
+      parentChildCount: Number(parentChildCount.value) || 0,
+      wheelchairCount: Number(wheelchairCount.value) || 0,
+      trainType: trainType.value,
+      favSeat: favSeat.value,
+      nonReservedSeat: nonReservedSeat.value,
+      orderEarlyBird: orderEarlyBird.value,
+      customerId: customerId.value.trim(),
+    });
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    loading.value = false;
+  }
+}
+</script>
+
+<template>
+  <v-card class="pa-4">
+    <div class="text-h6 font-weight-bold mb-1">剩餘座位與可訂車次查詢</div>
+    <div class="text-body-2 text-medium-emphasis mb-4">
+      自動切換 <code>pts131/qryseat/time</code>（依時段）與 <code>pts131/qryseat/trnno</code>（指定車次），顯示有無座位、站票、早鳥／大學生具體折數與估算票價。
+    </div>
+
+    <v-row dense class="align-center">
+      <v-col cols="12" md="3">
+        <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="mdi-map-marker" />
+      </v-col>
+      <v-col cols="12" md="auto" class="d-flex justify-center">
+        <v-btn icon="mdi-swap-horizontal" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
+      </v-col>
+      <v-col cols="12" md="3">
+        <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="mdi-flag-checkered" />
+      </v-col>
+      <v-col cols="12" sm="4" md="2">
+        <v-text-field v-model="sharedQuery.date" label="乘車日期" type="date" />
+      </v-col>
+      <v-col cols="6" sm="4" md="1">
+        <v-text-field v-model="startTime" label="起始" type="time" />
+      </v-col>
+      <v-col cols="6" sm="4" md="1">
+        <v-text-field v-model="endTime" label="結束" type="time" />
+      </v-col>
+    </v-row>
+
+    <v-row dense class="mt-2">
+      <v-col cols="12" md="4">
+        <v-text-field
+          v-model="trainNosInput"
+          label="指定車次（選填，空白分隔如 408 410）"
+          prepend-inner-icon="mdi-train-variant"
+          hint="有填寫會改走 pts131/qryseat/trnno"
+        />
+      </v-col>
+      <v-col cols="6" sm="3" md="2">
+        <v-text-field v-model.number="ticketCount" type="number" min="0" max="6" label="一般張數" />
+      </v-col>
+      <v-col cols="6" sm="3" md="2">
+        <v-text-field v-model.number="bicycleCount" type="number" min="0" label="兩鐵車數" />
+      </v-col>
+      <v-col cols="6" sm="3" md="2">
+        <v-select v-model="trainType" :items="trainTypeItems" label="車廂類型" />
+      </v-col>
+      <v-col cols="6" sm="3" md="2">
+        <v-select v-model="favSeat" :items="favSeatItems" label="座位偏好" />
+      </v-col>
+    </v-row>
+
+    <v-row dense class="mt-1 align-center">
+      <v-col cols="6" sm="3" md="2">
+        <v-text-field v-model.number="parentChildCount" type="number" min="0" label="親子張數" />
+      </v-col>
+      <v-col cols="6" sm="3" md="2">
+        <v-text-field v-model.number="wheelchairCount" type="number" min="0" label="愛心輪椅數" />
+      </v-col>
+      <v-col cols="12" sm="6" md="3">
+        <v-text-field v-model="customerId" label="訂票人證號（選填）" />
+      </v-col>
+      <v-col cols="6" sm="6" md="2">
+        <v-checkbox v-model="nonReservedSeat" label="包含自由座" hide-details density="compact" />
+      </v-col>
+      <v-col cols="6" sm="6" md="1">
+        <v-checkbox v-model="orderEarlyBird" label="優先早鳥" hide-details density="compact" />
+      </v-col>
+      <v-col cols="12" md="2" class="d-flex justify-end">
+        <v-btn color="primary" block size="large" prepend-icon="mdi-seat-recline-normal" :loading="loading" @click="submit">
+          查詢餘座
+        </v-btn>
+      </v-col>
+    </v-row>
+
+    <v-alert v-if="errorMsg" type="error" variant="tonal" class="mt-4" closable @click:close="errorMsg = ''">
+      {{ errorMsg }}
+    </v-alert>
+
+    <v-alert v-if="checkResult" type="success" variant="tonal" class="mt-4" density="compact">
+      購票日期前置檢查通過：{{ checkResult.reason }}
+    </v-alert>
+
+    <v-table v-if="rows.length > 0" class="mt-4 border rounded" hover>
+      <thead>
+        <tr>
+          <th>車次</th>
+          <th>出發</th>
+          <th>抵達</th>
+          <th>全票</th>
+          <th>半票</th>
+          <th>對號座位</th>
+          <th>站票</th>
+          <th>優惠 / 大學生折數</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(r, idx) in rows" :key="`${r.trainNo}-${idx}`">
+          <td class="font-weight-bold text-primary">{{ r.trainNo }}</td>
+          <td>{{ r.startTime }}</td>
+          <td>{{ r.arriveTime }}</td>
+          <td>${{ r.adultTktPrice }}</td>
+          <td>${{ r.halfTktPrice }}</td>
+          <td>
+            <v-chip size="small" :color="r.isHaveSeat ? 'success' : 'error'" variant="tonal">
+              {{ r.isHaveSeat ? "有座" : "無座" }}
+            </v-chip>
+          </td>
+          <td>
+            <v-chip size="small" :color="r.hasStand ? 'info' : 'default'" variant="tonal">
+              {{ r.hasStand ? "可站票" : "無" }}
+            </v-chip>
+          </td>
+          <td>
+            <div class="d-flex flex-wrap ga-1 py-1">
+              <v-chip
+                v-for="tag in r.discountTags"
+                :key="tag.fullText"
+                size="small"
+                :color="tag.color"
+                variant="tonal"
+                :prepend-icon="tag.icon"
+              >
+                {{ tag.fullText }}
+              </v-chip>
+              <span v-if="r.discountTags.length === 0" class="text-medium-emphasis">-</span>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </v-table>
+
+    <v-alert
+      v-else-if="rawResp && !rawResp.dry_run"
+      type="info"
+      variant="tonal"
+      class="mt-4"
+    >
+      查無可訂位班次資料。
+    </v-alert>
+
+    <PayloadInspector :payload="rawResp" title="剩餘座位 API 請求 / 回應" :default-open="Boolean(rawResp?.dry_run)" />
+  </v-card>
+</template>

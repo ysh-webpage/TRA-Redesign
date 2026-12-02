@@ -1,0 +1,2402 @@
+[
+  {
+    "code": "0900",
+    "name_zh": "基隆",
+    "name_en": "Keelung",
+    "city_zh": "基隆市",
+    "city_en": "Keelung City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "0910",
+    "name_zh": "三坑",
+    "name_en": "Sankeng",
+    "city_zh": "基隆市",
+    "city_en": "Keelung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "0920",
+    "name_zh": "八堵",
+    "name_en": "Badu",
+    "city_zh": "基隆市",
+    "city_en": "Keelung City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "0930",
+    "name_zh": "七堵",
+    "name_en": "Qidu",
+    "city_zh": "基隆市",
+    "city_en": "Keelung City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "0940",
+    "name_zh": "百福",
+    "name_en": "Baifu",
+    "city_zh": "基隆市",
+    "city_en": "Keelung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "0950",
+    "name_zh": "五堵",
+    "name_en": "Wudu",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "0960",
+    "name_zh": "汐止",
+    "name_en": "Xizhi",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "0970",
+    "name_zh": "汐科",
+    "name_en": "Xike",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "0980",
+    "name_zh": "南港",
+    "name_en": "Nangang",
+    "city_zh": "臺北市",
+    "city_en": "Taipei City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "0990",
+    "name_zh": "松山",
+    "name_en": "Songshan",
+    "city_zh": "臺北市",
+    "city_en": "Taipei City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1000",
+    "name_zh": "臺北",
+    "name_en": "Taipei",
+    "city_zh": "臺北市",
+    "city_en": "Taipei City",
+    "level": "特等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "1001",
+    "name_zh": "臺北-環島",
+    "name_en": "Taipei Surround Island",
+    "city_zh": "臺北市",
+    "city_en": "Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "1010",
+    "name_zh": "萬華",
+    "name_en": "Wanhua",
+    "city_zh": "臺北市",
+    "city_en": "Taipei City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1020",
+    "name_zh": "板橋",
+    "name_en": "Banqiao",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1030",
+    "name_zh": "浮洲",
+    "name_en": "Fuzhou",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1040",
+    "name_zh": "樹林",
+    "name_en": "Shulin",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1050",
+    "name_zh": "南樹林",
+    "name_en": "South Shulin",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1060",
+    "name_zh": "山佳",
+    "name_en": "Shanjia",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "三等",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1070",
+    "name_zh": "鶯歌",
+    "name_en": "Yingge",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1080",
+    "name_zh": "桃園",
+    "name_en": "Taoyuan",
+    "city_zh": "桃園市",
+    "city_en": "Taoyuan City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1090",
+    "name_zh": "內壢",
+    "name_en": "Neili",
+    "city_zh": "桃園市",
+    "city_en": "Taoyuan City",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "1100",
+    "name_zh": "中壢",
+    "name_en": "Zhongli (Taoyuan)",
+    "city_zh": "桃園市",
+    "city_en": "Taoyuan City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1110",
+    "name_zh": "埔心",
+    "name_en": "Puxin",
+    "city_zh": "桃園市",
+    "city_en": "Taoyuan City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1120",
+    "name_zh": "楊梅",
+    "name_en": "Yangmei",
+    "city_zh": "桃園市",
+    "city_en": "Taoyuan City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1130",
+    "name_zh": "富岡",
+    "name_en": "Fugang",
+    "city_zh": "桃園市",
+    "city_en": "Taoyuan City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1140",
+    "name_zh": "新富",
+    "name_en": "Xinfu",
+    "city_zh": "桃園市",
+    "city_en": "Taoyuan City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1150",
+    "name_zh": "北湖",
+    "name_en": "Beihu",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1160",
+    "name_zh": "湖口",
+    "name_en": "Hukou",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1170",
+    "name_zh": "新豐",
+    "name_en": "Xinfeng",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1180",
+    "name_zh": "竹北",
+    "name_en": "Zhubei",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1190",
+    "name_zh": "北新竹",
+    "name_en": "North Hsinchu",
+    "city_zh": "新竹市",
+    "city_en": "Hsinchu City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1191",
+    "name_zh": "千甲",
+    "name_en": "Qianjia",
+    "city_zh": "新竹市",
+    "city_en": "Hsinchu City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1192",
+    "name_zh": "新莊",
+    "name_en": "Xinzhuang",
+    "city_zh": "新竹市",
+    "city_en": "Hsinchu City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1193",
+    "name_zh": "竹中",
+    "name_en": "Zhuzhong",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1194",
+    "name_zh": "六家",
+    "name_en": "Liujia",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1201",
+    "name_zh": "上員",
+    "name_en": "Shangyuan",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1202",
+    "name_zh": "榮華",
+    "name_en": "Ronghua",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1203",
+    "name_zh": "竹東",
+    "name_en": "Zhudong",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "二等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "1204",
+    "name_zh": "橫山",
+    "name_en": "Hengshan",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1205",
+    "name_zh": "九讚頭",
+    "name_en": "Jiuzantou",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1206",
+    "name_zh": "合興",
+    "name_en": "Hexing",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1207",
+    "name_zh": "富貴",
+    "name_en": "Fugui",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1208",
+    "name_zh": "內灣",
+    "name_en": "Neiwan",
+    "city_zh": "新竹縣",
+    "city_en": "Hsinchu County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1210",
+    "name_zh": "新竹",
+    "name_en": "Hsinchu",
+    "city_zh": "新竹市",
+    "city_en": "Hsinchu City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "1220",
+    "name_zh": "三姓橋",
+    "name_en": "Sanxingqiao",
+    "city_zh": "新竹市",
+    "city_en": "Hsinchu City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1230",
+    "name_zh": "香山",
+    "name_en": "Xiangshan",
+    "city_zh": "新竹市",
+    "city_en": "Hsinchu City",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "1240",
+    "name_zh": "崎頂",
+    "name_en": "Qiding",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "1250",
+    "name_zh": "竹南",
+    "name_en": "Zhunan",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2110",
+    "name_zh": "談文",
+    "name_en": "Tanwen",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "2120",
+    "name_zh": "大山",
+    "name_en": "Dashan",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "2130",
+    "name_zh": "後龍",
+    "name_en": "Houlong",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2140",
+    "name_zh": "龍港",
+    "name_en": "Longgang",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "2150",
+    "name_zh": "白沙屯",
+    "name_en": "Baishatun",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2160",
+    "name_zh": "新埔",
+    "name_en": "Xinpu",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "2170",
+    "name_zh": "通霄",
+    "name_en": "Tongxiao",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2180",
+    "name_zh": "苑裡",
+    "name_en": "Yuanli",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2190",
+    "name_zh": "日南",
+    "name_en": "Rinan",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "2200",
+    "name_zh": "大甲",
+    "name_en": "Dajia",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2210",
+    "name_zh": "臺中港",
+    "name_en": "Taichung Port",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "二等",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "2220",
+    "name_zh": "清水",
+    "name_en": "Qingshui",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2230",
+    "name_zh": "沙鹿",
+    "name_en": "Shalu",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2240",
+    "name_zh": "龍井",
+    "name_en": "Longjing",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "2250",
+    "name_zh": "大肚",
+    "name_en": "Dadu",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "2260",
+    "name_zh": "追分",
+    "name_en": "Zhuifen",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "3140",
+    "name_zh": "造橋",
+    "name_en": "Zaoqiao",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3150",
+    "name_zh": "豐富",
+    "name_en": "Fengfu",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "3160",
+    "name_zh": "苗栗",
+    "name_en": "Miaoli",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3170",
+    "name_zh": "南勢",
+    "name_en": "Nanshi",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3180",
+    "name_zh": "銅鑼",
+    "name_en": "Tongluo",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3190",
+    "name_zh": "三義",
+    "name_en": "Sanyi",
+    "city_zh": "苗栗縣",
+    "city_en": "Miaoli County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3210",
+    "name_zh": "泰安",
+    "name_en": "Tai'an",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3220",
+    "name_zh": "后里",
+    "name_en": "Houli",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3230",
+    "name_zh": "豐原",
+    "name_en": "Fengyuan",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3240",
+    "name_zh": "栗林",
+    "name_en": "Lilin",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3250",
+    "name_zh": "潭子",
+    "name_en": "Tanzi",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3260",
+    "name_zh": "頭家厝",
+    "name_en": "Toujiacuo",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3270",
+    "name_zh": "松竹",
+    "name_en": "Songzhu",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "3280",
+    "name_zh": "太原",
+    "name_en": "Taiyuan",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "3290",
+    "name_zh": "精武",
+    "name_en": "Jingwu",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "3300",
+    "name_zh": "臺中",
+    "name_en": "Taichung",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "特等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3310",
+    "name_zh": "五權",
+    "name_en": "Wuquan",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "3320",
+    "name_zh": "大慶",
+    "name_en": "Daqing",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": true,
+    "limited": false
+  },
+  {
+    "code": "3330",
+    "name_zh": "烏日",
+    "name_en": "Wuri",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3340",
+    "name_zh": "新烏日",
+    "name_en": "Xinwuri",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3350",
+    "name_zh": "成功",
+    "name_en": "Chenggong",
+    "city_zh": "臺中市",
+    "city_en": "Taichung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3360",
+    "name_zh": "彰化",
+    "name_en": "Changhua",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3370",
+    "name_zh": "花壇",
+    "name_en": "Huatan",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3380",
+    "name_zh": "大村",
+    "name_en": "Dacun",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3390",
+    "name_zh": "員林",
+    "name_en": "Yuanlin",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3400",
+    "name_zh": "永靖",
+    "name_en": "Yongjing",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3410",
+    "name_zh": "社頭",
+    "name_en": "Shetou",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3420",
+    "name_zh": "田中",
+    "name_en": "Tianzhong",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3430",
+    "name_zh": "二水",
+    "name_en": "Ershui",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3431",
+    "name_zh": "源泉",
+    "name_en": "Yuanquan",
+    "city_zh": "彰化縣",
+    "city_en": "Changhua County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3432",
+    "name_zh": "濁水",
+    "name_en": "Zhuoshui",
+    "city_zh": "南投縣",
+    "city_en": "Nantou County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3433",
+    "name_zh": "龍泉",
+    "name_en": "Longquan",
+    "city_zh": "南投縣",
+    "city_en": "Nantou County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3434",
+    "name_zh": "集集",
+    "name_en": "Jiji",
+    "city_zh": "南投縣",
+    "city_en": "Nantou County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3435",
+    "name_zh": "水里",
+    "name_en": "Shuili",
+    "city_zh": "南投縣",
+    "city_en": "Nantou County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3436",
+    "name_zh": "車埕",
+    "name_en": "Checheng",
+    "city_zh": "南投縣",
+    "city_en": "Nantou County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3450",
+    "name_zh": "林內",
+    "name_en": "Linnei",
+    "city_zh": "雲林縣",
+    "city_en": "Yunlin County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3460",
+    "name_zh": "石榴",
+    "name_en": "Shiliu",
+    "city_zh": "雲林縣",
+    "city_en": "Yunlin County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "3470",
+    "name_zh": "斗六",
+    "name_en": "Douliu",
+    "city_zh": "雲林縣",
+    "city_en": "Yunlin County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3480",
+    "name_zh": "斗南",
+    "name_en": "Dounan",
+    "city_zh": "雲林縣",
+    "city_en": "Yunlin County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "3490",
+    "name_zh": "石龜",
+    "name_en": "Shigui",
+    "city_zh": "雲林縣",
+    "city_en": "Yunlin County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4050",
+    "name_zh": "大林",
+    "name_en": "Dalin",
+    "city_zh": "嘉義縣",
+    "city_en": "Chiayi County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4060",
+    "name_zh": "民雄",
+    "name_en": "Minxiong",
+    "city_zh": "嘉義縣",
+    "city_en": "Chiayi County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4070",
+    "name_zh": "嘉北",
+    "name_en": "Jiabei",
+    "city_zh": "嘉義市",
+    "city_en": "Chiayi City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4080",
+    "name_zh": "嘉義",
+    "name_en": "Chiayi",
+    "city_zh": "嘉義市",
+    "city_en": "Chiayi City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4090",
+    "name_zh": "水上",
+    "name_en": "Shuishang",
+    "city_zh": "嘉義縣",
+    "city_en": "Chiayi County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4100",
+    "name_zh": "南靖",
+    "name_en": "Nanjing",
+    "city_zh": "嘉義縣",
+    "city_en": "Chiayi County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4110",
+    "name_zh": "後壁",
+    "name_en": "Houbi",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4120",
+    "name_zh": "新營",
+    "name_en": "Xinying",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4130",
+    "name_zh": "柳營",
+    "name_en": "Liuying",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4140",
+    "name_zh": "林鳳營",
+    "name_en": "Linfengying",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4150",
+    "name_zh": "隆田",
+    "name_en": "Longtian",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4160",
+    "name_zh": "拔林",
+    "name_en": "Balin",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4170",
+    "name_zh": "善化",
+    "name_en": "Shanhua",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4180",
+    "name_zh": "南科",
+    "name_en": "Nanke",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4190",
+    "name_zh": "新市",
+    "name_en": "Xinshi",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4200",
+    "name_zh": "永康",
+    "name_en": "Yongkang",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4210",
+    "name_zh": "大橋",
+    "name_en": "Daqiao",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4220",
+    "name_zh": "臺南",
+    "name_en": "Tainan",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4250",
+    "name_zh": "保安",
+    "name_en": "Bao'an",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4260",
+    "name_zh": "仁德",
+    "name_en": "Rende",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4270",
+    "name_zh": "中洲",
+    "name_en": "Zhongzhou",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4271",
+    "name_zh": "長榮大學",
+    "name_en": "Chang Jung Christian University",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "4272",
+    "name_zh": "沙崙",
+    "name_en": "Shalun",
+    "city_zh": "臺南市",
+    "city_en": "Tainan City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4290",
+    "name_zh": "大湖",
+    "name_en": "Dahu",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4300",
+    "name_zh": "路竹",
+    "name_en": "Luzhu",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4310",
+    "name_zh": "岡山",
+    "name_en": "Gangshan",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4320",
+    "name_zh": "橋頭",
+    "name_en": "Qiaotou",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4330",
+    "name_zh": "楠梓",
+    "name_en": "Nanzi",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4340",
+    "name_zh": "新左營",
+    "name_en": "Xinzuoying",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4350",
+    "name_zh": "左營",
+    "name_en": "Zuoying",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4360",
+    "name_zh": "內惟",
+    "name_en": "Neiwei",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4370",
+    "name_zh": "美術館",
+    "name_en": "Museum of Fine Arts",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "4380",
+    "name_zh": "鼓山",
+    "name_en": "Gushan",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4390",
+    "name_zh": "三塊厝",
+    "name_en": "Sankuaicuo",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4400",
+    "name_zh": "高雄",
+    "name_en": "Kaohsiung",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "特等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4410",
+    "name_zh": "民族",
+    "name_en": "Minzu",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4420",
+    "name_zh": "科工館",
+    "name_en": "Science And Technology Museum",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "4430",
+    "name_zh": "正義",
+    "name_en": "Zhengyi",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4440",
+    "name_zh": "鳳山",
+    "name_en": "Fengshan",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4450",
+    "name_zh": "後庄",
+    "name_en": "Houzhuang",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "4460",
+    "name_zh": "九曲堂",
+    "name_en": "Jiuqutang",
+    "city_zh": "高雄市",
+    "city_en": "Kaohsiung City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "4470",
+    "name_zh": "六塊厝",
+    "name_en": "Liukuaicuo",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5000",
+    "name_zh": "屏東",
+    "name_en": "Pingtung",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "5010",
+    "name_zh": "歸來",
+    "name_en": "Guilai",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5020",
+    "name_zh": "麟洛",
+    "name_en": "Linluo",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5030",
+    "name_zh": "西勢",
+    "name_en": "Xishi",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "5040",
+    "name_zh": "竹田",
+    "name_en": "Zhutian",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5050",
+    "name_zh": "潮州",
+    "name_en": "Chaozhou",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "5060",
+    "name_zh": "崁頂",
+    "name_en": "Kanding",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5070",
+    "name_zh": "南州",
+    "name_en": "Nanzhou",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "5080",
+    "name_zh": "鎮安",
+    "name_en": "Zhen'an",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5090",
+    "name_zh": "林邊",
+    "name_en": "Linbian",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "5100",
+    "name_zh": "佳冬",
+    "name_en": "Jiadong",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5110",
+    "name_zh": "東海",
+    "name_en": "Donghai",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5120",
+    "name_zh": "枋寮",
+    "name_en": "Fangliao",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "5130",
+    "name_zh": "加祿",
+    "name_en": "Jialu",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "5140",
+    "name_zh": "內獅",
+    "name_en": "Neishi",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5160",
+    "name_zh": "枋山",
+    "name_en": "Fangshan",
+    "city_zh": "屏東縣",
+    "city_en": "Pingtung County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5190",
+    "name_zh": "大武",
+    "name_en": "Dawu",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "5200",
+    "name_zh": "瀧溪",
+    "name_en": "Longxi",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "5210",
+    "name_zh": "金崙",
+    "name_en": "Jinlun",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "5220",
+    "name_zh": "太麻里",
+    "name_en": "Taimali",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "5230",
+    "name_zh": "知本",
+    "name_en": "Zhiben",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "5240",
+    "name_zh": "康樂",
+    "name_en": "Kangle",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "簡易",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "6000",
+    "name_zh": "臺東",
+    "name_en": "Taitung",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6010",
+    "name_zh": "山里",
+    "name_en": "Shanli",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "6020",
+    "name_zh": "鹿野",
+    "name_en": "Luye",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6030",
+    "name_zh": "瑞源",
+    "name_en": "Ruiyuan",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6040",
+    "name_zh": "瑞和",
+    "name_en": "Ruihe",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "6050",
+    "name_zh": "關山",
+    "name_en": "Guanshan",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6060",
+    "name_zh": "海端",
+    "name_en": "Haiduan",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "6070",
+    "name_zh": "池上",
+    "name_en": "Chishang",
+    "city_zh": "臺東縣",
+    "city_en": "Taitung County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6080",
+    "name_zh": "富里",
+    "name_en": "Fuli",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6090",
+    "name_zh": "東竹",
+    "name_en": "Dongzhu",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "6100",
+    "name_zh": "東里",
+    "name_en": "Dongli",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6110",
+    "name_zh": "玉里",
+    "name_en": "Yuli",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6120",
+    "name_zh": "三民",
+    "name_en": "Sanmin",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "6130",
+    "name_zh": "瑞穗",
+    "name_en": "Ruisui",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6140",
+    "name_zh": "富源",
+    "name_en": "Fuyuan",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6150",
+    "name_zh": "大富",
+    "name_en": "Dafu",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "6160",
+    "name_zh": "光復",
+    "name_en": "Guangfu",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6170",
+    "name_zh": "萬榮",
+    "name_en": "Wanrong",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6180",
+    "name_zh": "鳳林",
+    "name_en": "Fenglin",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6190",
+    "name_zh": "南平",
+    "name_en": "Nanping",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6200",
+    "name_zh": "林榮新光",
+    "name_en": "Linrong Shin Kong",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "簡易",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "6210",
+    "name_zh": "豐田",
+    "name_en": "Fengtian",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "6220",
+    "name_zh": "壽豐",
+    "name_en": "Shoufeng",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6230",
+    "name_zh": "平和",
+    "name_en": "Pinghe",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "6240",
+    "name_zh": "志學",
+    "name_en": "Zhixue",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "6250",
+    "name_zh": "吉安",
+    "name_en": "Ji'an",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7000",
+    "name_zh": "花蓮",
+    "name_en": "Hualien",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "特等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7010",
+    "name_zh": "北埔",
+    "name_en": "Beipu",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7020",
+    "name_zh": "景美",
+    "name_en": "Jingmei",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7030",
+    "name_zh": "新城",
+    "name_en": "Xincheng",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7040",
+    "name_zh": "崇德",
+    "name_en": "Chongde",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7050",
+    "name_zh": "和仁",
+    "name_en": "Heren",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7060",
+    "name_zh": "和平",
+    "name_en": "Heping",
+    "city_zh": "花蓮縣",
+    "city_en": "Hualien County",
+    "level": "二等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7070",
+    "name_zh": "漢本",
+    "name_en": "Hanben",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7080",
+    "name_zh": "武塔",
+    "name_en": "Wuta",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7090",
+    "name_zh": "南澳",
+    "name_en": "Nan'ao",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7100",
+    "name_zh": "東澳",
+    "name_en": "Dong'ao",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7110",
+    "name_zh": "永樂",
+    "name_en": "Yongle",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7120",
+    "name_zh": "蘇澳",
+    "name_en": "Su'ao",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7130",
+    "name_zh": "蘇澳新",
+    "name_en": "Su'aoxin",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7140",
+    "name_zh": "新馬",
+    "name_en": "Xinma",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7150",
+    "name_zh": "冬山",
+    "name_en": "Dongshan",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7160",
+    "name_zh": "羅東",
+    "name_en": "Luodong",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7170",
+    "name_zh": "中里",
+    "name_en": "Zhongli (Yilan)",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7180",
+    "name_zh": "二結",
+    "name_en": "Erjie",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7190",
+    "name_zh": "宜蘭",
+    "name_en": "Yilan",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7200",
+    "name_zh": "四城",
+    "name_en": "Sicheng",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7210",
+    "name_zh": "礁溪",
+    "name_en": "Jiaoxi",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7220",
+    "name_zh": "頂埔",
+    "name_en": "Dingpu",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7230",
+    "name_zh": "頭城",
+    "name_en": "Toucheng",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7240",
+    "name_zh": "外澳",
+    "name_en": "Wai'ao",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7250",
+    "name_zh": "龜山",
+    "name_en": "Guishan",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7260",
+    "name_zh": "大溪",
+    "name_en": "Daxi",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7270",
+    "name_zh": "大里",
+    "name_en": "Dali",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7280",
+    "name_zh": "石城",
+    "name_en": "Shicheng",
+    "city_zh": "宜蘭縣",
+    "city_en": "Yilan County",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7290",
+    "name_zh": "福隆",
+    "name_en": "Fulong",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "三等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7300",
+    "name_zh": "貢寮",
+    "name_en": "Gongliao",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7310",
+    "name_zh": "雙溪",
+    "name_en": "Shuangxi",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "二等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7320",
+    "name_zh": "牡丹",
+    "name_en": "Mudan",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7330",
+    "name_zh": "三貂嶺",
+    "name_en": "Sandiaoling",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7331",
+    "name_zh": "大華",
+    "name_en": "Dahua",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7332",
+    "name_zh": "十分",
+    "name_en": "Shifen",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7333",
+    "name_zh": "望古",
+    "name_en": "Wanggu",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7334",
+    "name_zh": "嶺腳",
+    "name_en": "Lingjiao",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7335",
+    "name_zh": "平溪",
+    "name_en": "Pingxi",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7336",
+    "name_zh": "菁桐",
+    "name_en": "Jingtong",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "簡易",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7350",
+    "name_zh": "猴硐",
+    "name_en": "Houtong",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7360",
+    "name_zh": "瑞芳",
+    "name_en": "Ruifang",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "一等",
+    "bike": true,
+    "limited": true
+  },
+  {
+    "code": "7361",
+    "name_zh": "海科館",
+    "name_en": "Haikeguan",
+    "city_zh": "基隆市",
+    "city_en": "Keelung City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7362",
+    "name_zh": "八斗子",
+    "name_en": "Badouzi",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  },
+  {
+    "code": "7380",
+    "name_zh": "四腳亭",
+    "name_en": "Sijiaoting",
+    "city_zh": "新北市",
+    "city_en": "New Taipei City",
+    "level": "三等",
+    "bike": false,
+    "limited": true
+  },
+  {
+    "code": "7390",
+    "name_zh": "暖暖",
+    "name_en": "Nuannuan",
+    "city_zh": "基隆市",
+    "city_en": "Keelung City",
+    "level": "招呼",
+    "bike": false,
+    "limited": false
+  }
+]
