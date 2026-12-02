@@ -1,0 +1,431 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const STATIONS_PATH = path.resolve(__dirname, "../src/data/stations.json");
+
+export const TRA_BASE_URL = "https://www.trc.com.tw/tra-tip-web/ptr";
+export const APP_VERSION = "2.2.6-756";
+export const CODE_SALT = "eeit8910venom";
+export const SUPPORTED_HASH_ALGOS = ["sha256", "md5", "sha1", "sha512"];
+
+const stationsList = JSON.parse(fs.readFileSync(STATIONS_PATH, "utf8"));
+const STATION_BY_CODE = new Map(stationsList.map((s) => [s.code, s]));
+
+export function getStationName(code) {
+  return STATION_BY_CODE.get(code)?.name_zh ?? code;
+}
+
+export function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function taipeiParts(now = new Date()) {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const map = {};
+  for (const part of fmt.formatToParts(now)) {
+    if (part.type !== "literal") map[part.type] = part.value;
+  }
+  const hour = Number(map.hour) === 24 ? 0 : Number(map.hour);
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    hour,
+    minute: Number(map.minute),
+    second: Number(map.second),
+  };
+}
+
+export function formatTaipeiTimestamp(now = new Date()) {
+  const p = taipeiParts(now);
+  return `${p.year}${pad2(p.month)}${pad2(p.day)}${pad2(p.hour)}${pad2(p.minute)}${pad2(p.second)}`;
+}
+
+export function todayTaipeiDate(now = new Date()) {
+  const p = taipeiParts(now);
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+}
+
+export function parseDateStr(dateStr) {
+  const raw = String(dateStr ?? "").trim().split(" ", 1)[0];
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!m) {
+    throw new Error(`日期格式錯誤 '${dateStr}'，請使用 YYYY-MM-DD`);
+  }
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const utc = new Date(Date.UTC(y, mo - 1, d));
+  if (utc.getUTCFullYear() !== y || utc.getUTCMonth() !== mo - 1 || utc.getUTCDate() !== d) {
+    throw new Error(`無效日期 '${dateStr}'`);
+  }
+  return utc;
+}
+
+export function formatUtcDate(d) {
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+export function addDaysUtc(d, days) {
+  return new Date(d.getTime() + days * 86_400_000);
+}
+
+export function computeCode(timeStr, hashAlgo = "sha256") {
+  const algo = String(hashAlgo || "sha256").toLowerCase();
+  if (!SUPPORTED_HASH_ALGOS.includes(algo)) {
+    throw new Error(`不支援的雜湊演算法 '${hashAlgo}'`);
+  }
+  return crypto.createHash(algo).update(`${CODE_SALT}${timeStr}`, "utf8").digest("hex").toLowerCase();
+}
+
+export function buildHeaders(options = {}) {
+  const ts = options.timeStr || formatTaipeiTimestamp();
+  const algo = options.hashAlgo || "sha256";
+  const headers = {
+    "Content-Type": "application/json; charset=UTF-8",
+    Accept: "application/json",
+    time: ts,
+    code: computeCode(ts, algo),
+    deviceId: options.deviceId || crypto.randomUUID(),
+    lang: (options.lang ?? "zh-TW").startsWith("zh") ? "zh-TW" : "en-US",
+    recaptchaToken: options.recaptchaToken ?? "",
+    version: APP_VERSION,
+    model: options.model ?? "Google_Pixel 8",
+  };
+  if (options.token) {
+    headers.token = options.token;
+  }
+  return headers;
+}
+
+export function discountRatio(rate) {
+  if (rate === null || rate === undefined || Number.isNaN(rate)) return null;
+  const val = Number(rate);
+  if (val <= 0) return null;
+  if (val <= 1.0) return val;
+  if (val <= 10.0) return val / 10.0;
+  if (val <= 100.0) return val / 100.0;
+  return null;
+}
+
+export function formatDiscountZh(rate) {
+  const ratio = discountRatio(rate);
+  if (ratio === null) return "";
+  if (Math.abs(ratio - 1.0) < 1e-6) return "原價";
+  const pct = Math.round(ratio * 1000000) / 10000;
+  const rounded = Math.round(pct);
+  if (Math.abs(pct - rounded) < 1e-6) {
+    return rounded % 10 === 0 ? `${Math.trunc(rounded / 10)}折` : `${rounded}折`;
+  }
+  return `${(ratio * 10).toFixed(2).replace(/\.?0+$/, "")}折`;
+}
+
+export function estimateDiscountedPrice(adultPrice, rate) {
+  const ratio = discountRatio(rate);
+  if (ratio === null || adultPrice === null || adultPrice === undefined || adultPrice <= 0 || ratio >= 1.0) {
+    return null;
+  }
+  return Math.round(adultPrice * ratio);
+}
+
+export function extractSaleWindow(commonsResp, now = new Date()) {
+  const todayStr = todayTaipeiDate(now);
+  const todayUtc = parseDateStr(todayStr);
+  const cdata = commonsResp?.data ?? {};
+  const minArr = Array.isArray(cdata.bookTktMinDays) ? cdata.bookTktMinDays : [];
+  const maxArr = Array.isArray(cdata.bookTktMaxDays) ? cdata.bookTktMaxDays : [];
+  const minDays = minArr.length && Number.isFinite(Number(minArr[0])) ? Math.trunc(Number(minArr[0])) : 0;
+  const maxDays = maxArr.length && Number.isFinite(Number(maxArr[0])) ? Math.trunc(Number(maxArr[0])) : 28;
+  return {
+    today: todayStr,
+    minDays,
+    maxDays,
+    minDate: formatUtcDate(addDaysUtc(todayUtc, minDays)),
+    maxDate: formatUtcDate(addDaysUtc(todayUtc, maxDays)),
+    nonReservedDates: Array.isArray(cdata.nonReservedSeatDates) ? cdata.nonReservedSeatDates.map(String) : [],
+  };
+}
+
+export function evaluateSaleDate(targetDate, window) {
+  const targetD = parseDateStr(targetDate);
+  const minD = parseDateStr(window.minDate);
+  const maxD = parseDateStr(window.maxDate);
+  const targetNorm = formatUtcDate(targetD);
+
+  if (targetD.getTime() < minD.getTime()) {
+    return {
+      targetDate: targetNorm,
+      canPurchase: false,
+      reason: `日期 ${targetNorm} 早於目前最早可購買日 ${window.minDate}（已過期或不可購買）`,
+      openSaleDate: null,
+      window,
+    };
+  }
+  if (targetD.getTime() > maxD.getTime()) {
+    const openStr = formatUtcDate(addDaysUtc(targetD, -window.maxDays));
+    return {
+      targetDate: targetNorm,
+      canPurchase: false,
+      reason: `日期 ${targetNorm} 尚未開放購買（目前可購票區間：${window.minDate} ～ ${window.maxDate}，預計 ${openStr} 起開放）`,
+      openSaleDate: openStr,
+      window,
+    };
+  }
+  return {
+    targetDate: targetNorm,
+    canPurchase: true,
+    reason: `日期 ${targetNorm} 已開放購買（可購票區間：${window.minDate} ～ ${window.maxDate}）`,
+    openSaleDate: null,
+    window,
+  };
+}
+
+export function findAvailableTrains(seatsResp, options = {}) {
+  const rows = seatsResp?.data;
+  if (!Array.isArray(rows)) return [];
+  const targetSet = new Set((options.trainNos ?? []).map((s) => String(s).trim()).filter(Boolean));
+  const allowStand = Boolean(options.allowStand);
+  const requireCollege = Boolean(options.requireCollegeStudent);
+
+  const matched = [];
+  for (const item of rows) {
+    if (!item || typeof item !== "object") continue;
+    const trainNo = String(item.trainNo ?? "").trim();
+    if (targetSet.size > 0 && !targetSet.has(trainNo)) continue;
+    const isHaveSeat = Boolean(item.isHaveSeat);
+    const hasStand = Boolean(item.hasStand);
+    if (!(isHaveSeat || (allowStand && hasStand))) continue;
+    const collegeOk = Boolean(item.collegeStudentTKt);
+    if (requireCollege && !collegeOk) continue;
+
+    const price = typeof item.adultTktPrice === "number" ? item.adultTktPrice : null;
+    const discountTags = [];
+    const earlyRate = typeof item.earlyBirdTktDis === "number" ? item.earlyBirdTktDis : null;
+    if (item.earlyBirdTkt || discountRatio(earlyRate) !== null) {
+      const t = formatDiscountZh(earlyRate);
+      const est = estimateDiscountedPrice(price, earlyRate);
+      const fullText = `早鳥${t}${est !== null ? `(約${est}元)` : ""}`;
+      discountTags.push({ type: "EARLY_BIRD", fullText, color: "warning", icon: "mdi-weather-sunset-up" });
+    }
+    const collegeRate = typeof item.collegeStudentTktDis === "number" ? item.collegeStudentTktDis : null;
+    if (collegeOk || discountRatio(collegeRate) !== null) {
+      const t = formatDiscountZh(collegeRate);
+      const est = estimateDiscountedPrice(price, collegeRate);
+      const fullText = `大學生${t}${est !== null ? `(約${est}元)` : ""}`;
+      discountTags.push({ type: "COLLEGE_STUDENT", fullText, color: "info", icon: "mdi-school" });
+    }
+
+    matched.push({
+      trainNo,
+      startTime: String(item.startTime ?? ""),
+      arriveTime: String(item.arriveTime ?? ""),
+      adultTktPrice: price,
+      halfTktPrice: typeof item.halfTktPrice === "number" ? item.halfTktPrice : null,
+      isHaveSeat,
+      hasStand,
+      collegeStudentTKt: collegeOk,
+      discountTags,
+      discountSummary: discountTags.map((d) => d.fullText).join(", "),
+    });
+  }
+  return matched;
+}
+
+export function buildMatchSignature(matched) {
+  return matched.map((m) => `${m.trainNo}:${m.isHaveSeat ? "S" : "W"}`).sort().join(",");
+}
+
+export function formatFoundNotification(task, matched) {
+  const fromName = getStationName(task.fromStation);
+  const toName = getStationName(task.toStation);
+  const title = `台鐵有票通知：${fromName} → ${toName} (${task.date})`;
+  const lines = matched.slice(0, 4).map((m) => {
+    const dep = m.startTime.length >= 16 ? m.startTime.slice(-5) : m.startTime;
+    const kind = m.isHaveSeat ? "有對號座" : "可站票";
+    const price = m.adultTktPrice !== null ? ` $${m.adultTktPrice}` : "";
+    const disc = m.discountSummary ? ` [${m.discountSummary}]` : "";
+    return `車次 ${m.trainNo} (${dep}) ${kind}${price}${disc}`;
+  });
+  if (matched.length > 4) {
+    lines.push(`...另有 ${matched.length - 4} 班符合條件`);
+  }
+  return { title, body: lines.join("\n") };
+}
+
+export async function traPost(endpointPath, payload, config = {}) {
+  const baseUrl = config.baseUrl || TRA_BASE_URL;
+  const fetchImpl = config.fetchImpl || globalThis.fetch;
+
+  if (config.demoMock) {
+    return mockTraResponse(endpointPath, payload);
+  }
+
+  const url = `${baseUrl.replace(/\/+$/, "")}/${endpointPath.replace(/^\/+/, "")}`;
+  const headers = buildHeaders({
+    deviceId: config.deviceId,
+    lang: config.lang,
+    token: config.token,
+    recaptchaToken: config.recaptchaToken,
+    hashAlgo: config.hashAlgo,
+  });
+
+  const resp = await fetchImpl(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const raw = await resp.text();
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status} 錯誤 (${endpointPath}): ${raw.slice(0, 300)}`);
+  }
+  const parsed = JSON.parse(raw);
+  if (parsed && typeof parsed === "object" && parsed.status !== undefined && parsed.status !== null && parsed.status !== 0) {
+    throw new Error(`API 錯誤 status=${parsed.status}: ${parsed.message ?? ""}`);
+  }
+  return parsed;
+}
+
+export function mockTraResponse(endpointPath, payload) {
+  if (endpointPath === "commons") {
+    return {
+      status: 0,
+      message: "OK (Server Mock)",
+      data: {
+        bookTktMinDays: [0],
+        bookTktMaxDays: [28],
+        nonReservedSeatDates: [todayTaipeiDate()],
+      },
+    };
+  }
+  if (endpointPath.startsWith("pts131/qryseat/")) {
+    const req = Array.isArray(payload) && payload[0] ? payload[0] : {};
+    const datePart = String(req.startDateTime ?? todayTaipeiDate()).split(" ")[0];
+    return {
+      status: 0,
+      message: "OK (Server Mock)",
+      data: [
+        {
+          trainNo: req.trainNos?.[0] ?? "123",
+          startTime: `${datePart} 08:00`,
+          arriveTime: `${datePart} 12:12`,
+          adultTktPrice: 843,
+          halfTktPrice: 422,
+          isHaveSeat: true,
+          hasStand: false,
+          earlyBirdTkt: true,
+          earlyBirdTktDis: 0.8,
+          collegeStudentTKt: true,
+          collegeStudentTktDis: 0.75,
+        },
+      ],
+    };
+  }
+  return { status: 0, message: "OK (Server Mock)", data: [] };
+}
+
+export async function executeServerWatchCheck(task, config = {}, now = new Date()) {
+  parseDateStr(task.date);
+  let saleCheck = null;
+
+  if (!config.skipDateCheck) {
+    const commonsResp = await traPost("commons", { version: "2" }, config);
+    const window = extractSaleWindow(commonsResp, now);
+    saleCheck = evaluateSaleDate(task.date, window);
+    if (!saleCheck.canPurchase) {
+      if (task.waitUntilOnSale && saleCheck.openSaleDate) {
+        return {
+          outcome: "waiting_sale",
+          matched: [],
+          signature: "",
+          shouldNotify: false,
+          saleCheck,
+          message: `待命中（尚未開賣，預計 ${saleCheck.openSaleDate} 開放）`,
+        };
+      }
+      return {
+        outcome: "blocked_date",
+        matched: [],
+        signature: "",
+        shouldNotify: false,
+        saleCheck,
+        message: saleCheck.reason,
+      };
+    }
+  }
+
+  const trainNos = Array.isArray(task.trainNos) ? task.trainNos.map(String).filter(Boolean) : [];
+  const useTrainNo = trainNos.length > 0;
+  const startTime = task.startTime || "00:00";
+  const endTime = task.endTime || "23:59";
+  const endpoint = useTrainNo ? "pts131/qryseat/trnno" : "pts131/qryseat/time";
+
+  const item = {
+    packages: "",
+    queryType: useTrainNo ? "trainNo" : "trnClass",
+    tktNorOrderCnt: task.ticketCount ?? 1,
+    bicycleCnt: task.bicycleCount ?? 0,
+    parentChildCnt: 0,
+    wheelChairCnt: 0,
+    isChgSeat: false,
+    favSeat: task.favSeat || "NONE",
+    custIdType: "PERSON_ID",
+    customerId: "",
+    trnClassCodes: [],
+    queryByStartTime: true,
+    orderEarlyBirdTrn: false,
+    trainType: task.trainType || "NORMAL",
+    scheduleNo: 1,
+    startStaCode: task.fromStation,
+    endStaCode: task.toStation,
+    startDateTime: `${task.date} ${startTime}:00`,
+    endDateTime: `${task.date} ${endTime}:59`,
+    nonReservedSeat: false,
+    trnDirection: "",
+    pageIndex: 0,
+  };
+  if (useTrainNo) {
+    item.staStartDate = `${task.date} ${startTime}:00`;
+    item.trainNos = trainNos;
+  }
+
+  const rawResp = await traPost(endpoint, [item], config);
+  const matched = findAvailableTrains(rawResp, {
+    trainNos,
+    allowStand: task.allowStand,
+    requireCollegeStudent: task.requireCollegeStudent,
+  });
+  const signature = buildMatchSignature(matched);
+
+  if (matched.length === 0) {
+    return {
+      outcome: "empty",
+      matched: [],
+      signature: "",
+      shouldNotify: false,
+      saleCheck,
+      message: "目前尚無符合條件之餘票，後台繼續監控中",
+    };
+  }
+
+  const shouldNotify = signature !== (task.notifiedSignature ?? "");
+  return {
+    outcome: "found",
+    matched,
+    signature,
+    shouldNotify,
+    saleCheck,
+    message: `發現 ${matched.length} 班可購車次（${matched.map((m) => m.trainNo).join(", ")}）`,
+  };
+}

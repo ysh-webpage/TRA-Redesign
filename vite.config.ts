@@ -15,6 +15,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      "/api/bg": {
+        target: "http://127.0.0.1:8787",
+        changeOrigin: true,
+      },
       "/api/tra": {
         target: "https://www.trc.com.tw/tra-tip-web/ptr",
         changeOrigin: true,
@@ -24,6 +28,10 @@ export default defineConfig({
   },
   preview: {
     proxy: {
+      "/api/bg": {
+        target: "http://127.0.0.1:8787",
+        changeOrigin: true,
+      },
       "/api/tra": {
         target: "https://www.trc.com.tw/tra-tip-web/ptr",
         changeOrigin: true,

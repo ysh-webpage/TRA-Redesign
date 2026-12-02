@@ -1,0 +1,252 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { createBgWatcherServer } from "../server/index.mjs";
+import {
+  encryptWebPushPayload,
+  fromBase64Url,
+  generateVapidKeys,
+  signVapidAuth,
+  toBase64Url,
+} from "../server/webPush.mjs";
+
+function decryptAes128Gcm(subscriptionPriv, subscriptionPub, authSecret, payloadBuf) {
+  const salt = payloadBuf.subarray(0, 16);
+  const rs = payloadBuf.readUInt32BE(16);
+  const idLen = payloadBuf[20];
+  const asPublic = payloadBuf.subarray(21, 21 + idLen);
+  const ciphertextAndTag = payloadBuf.subarray(21 + idLen);
+  expect(rs).toBe(4096);
+
+  const ecdhSecret = subscriptionPriv.computeSecret(asPublic);
+  const keyInfo = Buffer.concat([
+    Buffer.from("WebPush: info\x00", "ascii"),
+    subscriptionPub,
+    asPublic,
+  ]);
+  const ikm = Buffer.from(crypto.hkdfSync("sha256", ecdhSecret, authSecret, keyInfo, 32));
+  const cek = Buffer.from(
+    crypto.hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\x00", "ascii"), 16),
+  );
+  const nonce = Buffer.from(
+    crypto.hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\x00", "ascii"), 12),
+  );
+
+  const authTag = ciphertextAndTag.subarray(ciphertextAndTag.length - 16);
+  const enc = ciphertextAndTag.subarray(0, ciphertextAndTag.length - 16);
+  const decipher = crypto.createDecipheriv("aes-128-gcm", cek, nonce);
+  decipher.setAuthTag(authTag);
+  const dec = Buffer.concat([decipher.update(enc), decipher.final()]);
+  // Trailing delimiter byte 0x02 (and optional zero padding)
+  expect(dec[dec.length - 1]).toBe(0x02);
+  return dec.subarray(0, dec.length - 1).toString("utf8");
+}
+
+describe("RFC 8291/8292 Web Push crypto", () => {
+  it("generates valid VAPID keys, signs verifiable ES256 JWT, and roundtrip-encrypts payload", () => {
+    const vapid = generateVapidKeys();
+    const rawPub = fromBase64Url(vapid.publicKey);
+    expect(rawPub.length).toBe(65);
+    expect(rawPub[0]).toBe(0x04);
+
+    const authHeader = signVapidAuth(
+      "https://fcm.googleapis.com/fcm/send/abc",
+      "mailto:test@example.com",
+      vapid,
+      1700000000,
+    );
+    expect(authHeader.startsWith("vapid t=")).toBe(true);
+    const jwt = authHeader.slice("vapid t=".length).split(", k=")[0];
+    const [h, p, sigB64] = jwt.split(".");
+    const parsedPayload = JSON.parse(fromBase64Url(p).toString("utf8"));
+    expect(parsedPayload.aud).toBe("https://fcm.googleapis.com");
+    expect(parsedPayload.sub).toBe("mailto:test@example.com");
+
+    const verifyPubKey = crypto.createPublicKey({
+      key: {
+        kty: "EC",
+        crv: "P-256",
+        x: toBase64Url(rawPub.subarray(1, 33)),
+        y: toBase64Url(rawPub.subarray(33, 65)),
+      },
+      format: "jwk",
+    });
+    const verified = crypto.verify(
+      "sha256",
+      Buffer.from(`${h}.${p}`, "utf8"),
+      { key: verifyPubKey, dsaEncoding: "ieee-p1363" },
+      fromBase64Url(sigB64),
+    );
+    expect(verified).toBe(true);
+
+    // Create mock browser ECDH subscription
+    const uaEcdh = crypto.createECDH("prime256v1");
+    uaEcdh.generateKeys();
+    const uaPub = uaEcdh.getPublicKey(undefined, "uncompressed");
+    const authSecret = crypto.randomBytes(16);
+
+    const subscription = {
+      endpoint: "https://push.example/test",
+      keys: {
+        p256dh: toBase64Url(uaPub),
+        auth: toBase64Url(authSecret),
+      },
+    };
+    const msg = JSON.stringify({ title: "台鐵有票", body: "車次 123 有對號座" });
+    const encrypted = encryptWebPushPayload(subscription, msg);
+    const decrypted = decryptAes128Gcm(uaEcdh, uaPub, authSecret, encrypted);
+    expect(decrypted).toBe(msg);
+  });
+});
+
+describe("background watcher HTTP server", () => {
+  const cleanups = [];
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      const fn = cleanups.pop();
+      await fn();
+    }
+  });
+
+  it("subscribes Web Push, enforces /commons check, and delivers encrypted push on available seat", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tra-bg-test-"));
+    const stateFile = path.join(tmpDir, "state.json");
+    const pushRequests = [];
+    const traRequests = [];
+
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const mockFetch = async (url, init) => {
+      if (String(url).startsWith("https://push.example/")) {
+        pushRequests.push({
+          url,
+          headers: init.headers,
+          body: Buffer.from(init.body),
+        });
+        return new Response("", { status: 201 });
+      }
+
+      traRequests.push(String(url));
+      if (String(url).endsWith("/commons")) {
+        return new Response(
+          JSON.stringify({
+            status: 0,
+            data: { bookTktMinDays: [0], bookTktMaxDays: [28], nonReservedSeatDates: [] },
+          }),
+          { status: 200 },
+        );
+      }
+      if (String(url).includes("/pts131/qryseat/")) {
+        return new Response(
+          JSON.stringify({
+            status: 0,
+            data: [
+              {
+                trainNo: "123",
+                startTime: `${todayStr} 08:00`,
+                arriveTime: `${todayStr} 12:00`,
+                adultTktPrice: 800,
+                isHaveSeat: true,
+                hasStand: false,
+                collegeStudentTKt: true,
+                collegeStudentTktDis: 0.75,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ status: 0, data: [] }), { status: 200 });
+    };
+
+    const instance = createBgWatcherServer({
+      stateFile,
+      disableTicker: true,
+      fetchImpl: mockFetch,
+    });
+    await new Promise((resolve) => instance.server.listen(0, "127.0.0.1", resolve));
+    const addr = instance.server.address();
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    cleanups.push(async () => {
+      await instance.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    // 1. Fetch VAPID public key & sw.js
+    const vapidResp = await fetch(`${base}/api/bg/vapid-public-key`);
+    expect(vapidResp.status).toBe(200);
+    const { publicKey } = await vapidResp.json();
+    expect(publicKey.length).toBeGreaterThan(20);
+
+    const swResp = await fetch(`${base}/sw.js`);
+    expect(swResp.status).toBe(200);
+    expect(await swResp.text()).toContain("showNotification");
+
+    // 2. Register Web Push subscription
+    const uaEcdh = crypto.createECDH("prime256v1");
+    uaEcdh.generateKeys();
+    const uaPub = uaEcdh.getPublicKey(undefined, "uncompressed");
+    const authSecret = crypto.randomBytes(16);
+
+    const subResp = await fetch(`${base}/api/bg/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "https://push.example/device-1",
+        keys: { p256dh: toBase64Url(uaPub), auth: toBase64Url(authSecret) },
+      }),
+    });
+    expect(subResp.status).toBe(200);
+
+    // 3. Out-of-window date must stop at /commons without calling qryseat
+    const badTaskResp = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: "2099-01-15",
+      }),
+    });
+    expect(badTaskResp.status).toBe(201);
+    const badBody = await badTaskResp.json();
+    expect(badBody.task.status).toBe("blocked");
+    expect(traRequests.some((u) => u.includes("qryseat"))).toBe(false);
+
+    // 4. Open date matches seat -> sends encrypted Web Push readable by UA subscription
+    traRequests.length = 0;
+    const goodTaskResp = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: todayStr,
+        trainNos: ["123"],
+      }),
+    });
+    expect(goodTaskResp.status).toBe(201);
+    const goodBody = await goodTaskResp.json();
+    expect(goodBody.task.status).toBe("found");
+    expect(traRequests.some((u) => u.endsWith("/commons"))).toBe(true);
+    expect(traRequests.some((u) => u.endsWith("/pts131/qryseat/trnno"))).toBe(true);
+    expect(pushRequests).toHaveLength(1);
+    expect(pushRequests[0].headers["Content-Encoding"]).toBe("aes128gcm");
+
+    const pushedJson = JSON.parse(
+      decryptAes128Gcm(uaEcdh, uaPub, authSecret, pushRequests[0].body),
+    );
+    expect(pushedJson.title).toContain("台鐵有票通知");
+    expect(pushedJson.body).toContain("車次 123");
+    expect(pushedJson.body).toContain("大學生75折");
+  });
+});

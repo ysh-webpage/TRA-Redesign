@@ -137,23 +137,26 @@ async function submit() {
     </div>
 
     <v-row dense class="align-center">
-      <v-col cols="12" md="3">
+      <v-col cols="12" sm="5">
         <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="mdi-map-marker" />
       </v-col>
-      <v-col cols="12" md="auto" class="d-flex justify-center">
+      <v-col cols="12" sm="2" class="d-flex justify-center">
         <v-btn icon="mdi-swap-horizontal" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
       </v-col>
-      <v-col cols="12" md="3">
+      <v-col cols="12" sm="5">
         <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="mdi-flag-checkered" />
       </v-col>
-      <v-col cols="12" sm="4" md="2">
+    </v-row>
+
+    <v-row dense class="mt-2 align-center">
+      <v-col cols="12" sm="4">
         <v-text-field v-model="sharedQuery.date" label="乘車日期" type="date" />
       </v-col>
-      <v-col cols="6" sm="4" md="1">
-        <v-text-field v-model="startTime" label="起始" type="time" />
+      <v-col cols="6" sm="4">
+        <v-text-field v-model="startTime" label="起始時間" type="time" style="min-width: 140px;" />
       </v-col>
-      <v-col cols="6" sm="4" md="1">
-        <v-text-field v-model="endTime" label="結束" type="time" />
+      <v-col cols="6" sm="4">
+        <v-text-field v-model="endTime" label="結束時間" type="time" style="min-width: 140px;" />
       </v-col>
     </v-row>
 

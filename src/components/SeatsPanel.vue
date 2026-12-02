@@ -6,7 +6,12 @@ import { useTraApp } from "@/composables/useTraApp";
 import { extractSeatDiscountTags, type FormattedDiscountTag } from "@/lib/discounts";
 import type { SaleDateCheckResult } from "@/lib/traClient";
 
-const { sharedQuery, swapStations, createClient, ensureBookableDate } = useTraApp();
+const { sharedQuery, swapStations, createClient, ensureBookableDate, prefillWatcherFromSeats } =
+  useTraApp();
+
+const emit = defineEmits<{
+  (e: "open-watcher"): void;
+}>();
 
 const startTime = ref("00:00");
 const endTime = ref("23:59");
@@ -72,6 +77,22 @@ function parsedTrainNos(): string[] {
     .filter(Boolean);
 }
 
+function sendToWatcher() {
+  prefillWatcherFromSeats({
+    fromStation: sharedQuery.fromStation,
+    toStation: sharedQuery.toStation,
+    date: sharedQuery.date,
+    startTime: startTime.value,
+    endTime: endTime.value,
+    trainNos: parsedTrainNos(),
+    ticketCount: Number(ticketCount.value) || 1,
+    bicycleCount: Number(bicycleCount.value) || 0,
+    trainType: trainType.value,
+    favSeat: favSeat.value,
+  });
+  emit("open-watcher");
+}
+
 async function submit() {
   loading.value = true;
   errorMsg.value = "";
@@ -116,23 +137,26 @@ async function submit() {
     </div>
 
     <v-row dense class="align-center">
-      <v-col cols="12" md="3">
+      <v-col cols="12" sm="5">
         <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="mdi-map-marker" />
       </v-col>
-      <v-col cols="12" md="auto" class="d-flex justify-center">
+      <v-col cols="12" sm="2" class="d-flex justify-center">
         <v-btn icon="mdi-swap-horizontal" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
       </v-col>
-      <v-col cols="12" md="3">
+      <v-col cols="12" sm="5">
         <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="mdi-flag-checkered" />
       </v-col>
-      <v-col cols="12" sm="4" md="2">
+    </v-row>
+
+    <v-row dense class="mt-2 align-center">
+      <v-col cols="12" sm="4">
         <v-text-field v-model="sharedQuery.date" label="乘車日期" type="date" />
       </v-col>
-      <v-col cols="6" sm="4" md="1">
-        <v-text-field v-model="startTime" label="起始" type="time" />
+      <v-col cols="6" sm="4">
+        <v-text-field v-model="startTime" label="起始時間" type="time" style="min-width: 140px;" />
       </v-col>
-      <v-col cols="6" sm="4" md="1">
-        <v-text-field v-model="endTime" label="結束" type="time" />
+      <v-col cols="6" sm="4">
+        <v-text-field v-model="endTime" label="結束時間" type="time" style="min-width: 140px;" />
       </v-col>
     </v-row>
 
@@ -175,9 +199,19 @@ async function submit() {
       <v-col cols="6" sm="6" md="1">
         <v-checkbox v-model="orderEarlyBird" label="優先早鳥" hide-details density="compact" />
       </v-col>
-      <v-col cols="12" md="2" class="d-flex justify-end">
-        <v-btn color="primary" block size="large" prepend-icon="mdi-seat-recline-normal" :loading="loading" @click="submit">
-          查詢餘座
+      <v-col cols="12" md="2" class="d-flex ga-2 justify-end">
+        <v-btn
+          color="secondary"
+          variant="tonal"
+          size="large"
+          prepend-icon="mdi-radar"
+          title="以目前查詢條件建立盯票通知"
+          @click="sendToWatcher"
+        >
+          盯票
+        </v-btn>
+        <v-btn color="primary" size="large" prepend-icon="mdi-seat-recline-normal" :loading="loading" @click="submit">
+          查詢
         </v-btn>
       </v-col>
     </v-row>

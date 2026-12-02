@@ -1,5 +1,12 @@
-import { reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import type { HashAlgo } from "@/lib/crypto";
+import {
+  getNotificationPermission,
+  playChime,
+  requestNotificationPermission,
+  sendBrowserNotification,
+  type BrowserNotificationPermission,
+} from "@/lib/notifications";
 import {
   PROXY_BASE_URL,
   TraClient,
@@ -11,6 +18,22 @@ import {
   type TransportFn,
 } from "@/lib/traClient";
 import { STATIONS } from "@/lib/stations";
+import {
+  executeWatchCheck,
+  formatFoundNotification,
+  type WatchTask,
+  type WatchTaskConfig,
+} from "@/lib/watcher";
+
+export interface WatchLogEntry {
+  id: string;
+  time: string;
+  taskId: string;
+  level: "info" | "success" | "warning" | "error";
+  text: string;
+}
+
+const DEFAULT_TITLE = "TRA Redesign — 台鐵訂票與時刻查詢 (Vuetify)";
 
 export interface TraAppSettings {
   baseUrl: string;
@@ -267,5 +290,333 @@ export function useTraApp() {
     createClient,
     swapStations,
     ensureBookableDate,
+    watchTasks,
+    watchLogs,
+    watchDraft,
+    notifyPermission,
+    soundEnabled,
+    bannerAlert,
+    nowMs,
+    activeWatchCount,
+    foundWatchCount,
+    prefillWatcherFromSeats,
+    addWatchTask,
+    toggleWatchTask,
+    removeWatchTask,
+    runWatchCheckNow,
+    enableBrowserNotifications,
+    sendTestNotification,
+    clearFoundBadge,
+    clearWatchLogs,
   };
+}
+
+const watchTasks = ref<WatchTask[]>([]);
+const watchLogs = ref<WatchLogEntry[]>([]);
+const notifyPermission = ref<BrowserNotificationPermission>(getNotificationPermission());
+const soundEnabled = ref(true);
+const nowMs = ref(Date.now());
+const inFlightIds = new Set<string>();
+let tickerStarted = false;
+
+const bannerAlert = reactive({
+  show: false,
+  title: "",
+  body: "",
+});
+
+const watchDraft = reactive<WatchTaskConfig>({
+  fromStation: "1000",
+  toStation: "4400",
+  date: todayTaipeiDate(),
+  startTime: "00:00",
+  endTime: "23:59",
+  trainNos: [],
+  ticketCount: 1,
+  bicycleCount: 0,
+  trainType: "NORMAL",
+  favSeat: "NONE",
+  allowStand: false,
+  requireCollegeStudent: false,
+  intervalSec: 30,
+  stopOnFound: true,
+  waitUntilOnSale: false,
+});
+
+const activeWatchCount = computed(
+  () => watchTasks.value.filter((t) => t.enabled).length,
+);
+const foundWatchCount = computed(
+  () => watchTasks.value.filter((t) => t.status === "found").length,
+);
+
+function nowTimeClock(): string {
+  return new Date().toLocaleTimeString("zh-TW", {
+    timeZone: "Asia/Taipei",
+    hour12: false,
+  });
+}
+
+function appendWatchLog(
+  taskId: string,
+  level: WatchLogEntry["level"],
+  text: string,
+) {
+  watchLogs.value.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    time: nowTimeClock(),
+    taskId,
+    level,
+    text,
+  });
+  if (watchLogs.value.length > 60) {
+    watchLogs.value.length = 60;
+  }
+}
+
+function updateDocumentTitle(alertTitle?: string) {
+  if (typeof document === "undefined") return;
+  if (alertTitle) {
+    document.title = `【有票！】${alertTitle}`;
+    return;
+  }
+  const found = watchTasks.value.filter((t) => t.status === "found");
+  if (found.length > 0) {
+    document.title = `(${found.length}筆有票) ${DEFAULT_TITLE}`;
+  } else {
+    document.title = DEFAULT_TITLE;
+  }
+}
+
+function clearFoundBadge() {
+  bannerAlert.show = false;
+  updateDocumentTitle();
+}
+
+function clearWatchLogs() {
+  watchLogs.value = [];
+}
+
+function prefillWatcherFromSeats(partial: Partial<WatchTaskConfig>) {
+  Object.assign(watchDraft, {
+    ...partial,
+    trainNos: [...(partial.trainNos ?? [])],
+  });
+}
+
+function ensureTickerRunning() {
+  if (tickerStarted || typeof globalThis.setInterval !== "function") {
+    return;
+  }
+  tickerStarted = true;
+  globalThis.setInterval(() => {
+    const current = Date.now();
+    nowMs.value = current;
+    for (const task of watchTasks.value) {
+      if (!task.enabled || inFlightIds.has(task.id)) continue;
+      if (task.nextCheckAtMs !== null && current >= task.nextCheckAtMs) {
+        void runWatchCheckNow(task.id);
+      }
+    }
+  }, 1000);
+}
+
+async function enableBrowserNotifications(): Promise<BrowserNotificationPermission> {
+  const perm = await requestNotificationPermission();
+  notifyPermission.value = perm;
+  return perm;
+}
+
+function sendTestNotification(): boolean {
+  notifyPermission.value = getNotificationPermission();
+  const ok = sendBrowserNotification("TRA Redesign 測試通知", {
+    body: "瀏覽器通知已啟用！當台鐵釋出車票時，會立即透過系統通知提醒您。",
+    tag: "tra-redesign-test",
+  });
+  if (soundEnabled.value) {
+    playChime();
+  }
+  if (ok) {
+    bannerAlert.title = "測試通知已發送";
+    bannerAlert.body = "若桌面或通知中心跳出提醒，代表背景盯票通知已可正常運作。";
+    bannerAlert.show = true;
+  }
+  return ok;
+}
+
+async function runWatchCheckNow(taskId: string): Promise<void> {
+  const task = watchTasks.value.find((t) => t.id === taskId);
+  if (!task || inFlightIds.has(taskId)) return;
+
+  inFlightIds.add(taskId);
+  task.lastError = "";
+
+  const client = new TraClient({
+    baseUrl: settings.baseUrl,
+    deviceId: settings.deviceId,
+    lang: settings.lang,
+    token: settings.token,
+    recaptchaToken: settings.recaptchaToken,
+    hashAlgo: settings.hashAlgo,
+    dryRun: settings.dryRun,
+    transport: settings.demoMock ? createMockTransport() : undefined,
+  });
+
+  try {
+    const res = await executeWatchCheck(client, task, {
+      skipDateCheck: settings.skipDateCheck,
+    });
+    task.checkCount += 1;
+    task.lastCheckedAt = nowTimeClock();
+    task.lastRawPayload = res.rawPayload;
+    task.lastMessage = res.message;
+    if (res.saleCheck) {
+      latestSaleWindow.value = res.saleCheck.window;
+      latestSaleCheck.value = res.saleCheck;
+    }
+
+    if (res.outcome === "waiting_sale") {
+      task.status = "waiting_sale";
+      task.matchedTrains = [];
+      task.notifiedSignature = "";
+      appendWatchLog(task.id, "warning", res.message);
+    } else if (res.outcome === "blocked_date") {
+      task.status = "blocked";
+      task.enabled = false;
+      task.nextCheckAtMs = null;
+      task.lastError = res.message;
+      task.matchedTrains = [];
+      appendWatchLog(task.id, "error", `停止盯票：${res.message}`);
+      return;
+    } else if (res.outcome === "dry_run") {
+      task.status = task.enabled ? "watching" : "paused";
+      appendWatchLog(task.id, "info", res.message);
+    } else if (res.outcome === "empty") {
+      task.status = task.enabled ? "watching" : "paused";
+      task.matchedTrains = [];
+      task.notifiedSignature = "";
+      appendWatchLog(task.id, "info", res.message);
+    } else if (res.outcome === "found") {
+      task.status = "found";
+      task.matchedTrains = res.matched;
+      appendWatchLog(task.id, "success", res.message);
+
+      if (res.shouldNotify) {
+        task.notifiedSignature = res.signature;
+        const notice = formatFoundNotification(task, res.matched);
+        notifyPermission.value = getNotificationPermission();
+        sendBrowserNotification(notice.title, {
+          body: notice.body,
+          tag: `tra-watch-${task.id}`,
+          onClick: () => clearFoundBadge(),
+        });
+        if (soundEnabled.value) {
+          playChime();
+        }
+        bannerAlert.title = notice.title;
+        bannerAlert.body = notice.body;
+        bannerAlert.show = true;
+        updateDocumentTitle(notice.title);
+      }
+
+      if (task.stopOnFound) {
+        task.enabled = false;
+        task.nextCheckAtMs = null;
+        appendWatchLog(task.id, "info", "已找到有票車次，依設定自動暫停此盯票任務");
+        return;
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    task.checkCount += 1;
+    task.lastCheckedAt = nowTimeClock();
+    task.status = "error";
+    task.lastError = msg;
+    task.lastMessage = msg;
+    appendWatchLog(task.id, "error", msg);
+  } finally {
+    inFlightIds.delete(taskId);
+    if (task.enabled) {
+      const sec = Math.max(5, Number(task.intervalSec) || 30);
+      task.nextCheckAtMs = Date.now() + sec * 1000;
+    }
+  }
+}
+
+function addWatchTask(
+  config: Partial<WatchTaskConfig> = {},
+  runImmediately = true,
+): WatchTask {
+  const merged: WatchTaskConfig = {
+    fromStation: config.fromStation ?? watchDraft.fromStation,
+    toStation: config.toStation ?? watchDraft.toStation,
+    date: config.date ?? watchDraft.date,
+    startTime: config.startTime ?? watchDraft.startTime,
+    endTime: config.endTime ?? watchDraft.endTime,
+    trainNos: [...(config.trainNos ?? watchDraft.trainNos)],
+    ticketCount: Math.max(1, Number(config.ticketCount ?? watchDraft.ticketCount) || 1),
+    bicycleCount: Math.max(0, Number(config.bicycleCount ?? watchDraft.bicycleCount) || 0),
+    trainType: config.trainType ?? watchDraft.trainType,
+    favSeat: config.favSeat ?? watchDraft.favSeat,
+    allowStand: config.allowStand ?? watchDraft.allowStand,
+    requireCollegeStudent: config.requireCollegeStudent ?? watchDraft.requireCollegeStudent,
+    intervalSec: Math.max(5, Number(config.intervalSec ?? watchDraft.intervalSec) || 30),
+    stopOnFound: config.stopOnFound ?? watchDraft.stopOnFound,
+    waitUntilOnSale: config.waitUntilOnSale ?? watchDraft.waitUntilOnSale,
+  };
+
+  parseDateStr(merged.date);
+  if (!merged.fromStation || !merged.toStation) {
+    throw new Error("請選擇起站與訖站");
+  }
+
+  const task: WatchTask = {
+    ...merged,
+    id: `watch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    enabled: true,
+    status: "watching",
+    checkCount: 0,
+    lastCheckedAt: null,
+    nextCheckAtMs: Date.now() + merged.intervalSec * 1000,
+    lastMessage: "已建立盯票任務，準備檢查...",
+    lastError: "",
+    matchedTrains: [],
+    notifiedSignature: "",
+    lastRawPayload: null,
+  };
+
+  watchTasks.value.unshift(task);
+  ensureTickerRunning();
+  appendWatchLog(task.id, "info", `開始盯票：${task.date} (${task.startTime}~${task.endTime})`);
+
+  if (runImmediately) {
+    void runWatchCheckNow(task.id);
+  }
+  return task;
+}
+
+function toggleWatchTask(taskId: string) {
+  const task = watchTasks.value.find((t) => t.id === taskId);
+  if (!task) return;
+  if (task.enabled) {
+    task.enabled = false;
+    task.nextCheckAtMs = null;
+    if (task.status !== "found") {
+      task.status = "paused";
+    }
+    appendWatchLog(task.id, "info", "已暫停盯票");
+  } else {
+    task.enabled = true;
+    task.status = "watching";
+    task.notifiedSignature = "";
+    task.nextCheckAtMs = Date.now() + Math.max(5, task.intervalSec) * 1000;
+    ensureTickerRunning();
+    appendWatchLog(task.id, "info", "已恢復盯票");
+    void runWatchCheckNow(task.id);
+  }
+}
+
+function removeWatchTask(taskId: string) {
+  watchTasks.value = watchTasks.value.filter((t) => t.id !== taskId);
+  updateDocumentTitle();
 }

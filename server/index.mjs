@@ -1,0 +1,547 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  TRA_BASE_URL,
+  executeServerWatchCheck,
+  formatFoundNotification,
+  parseDateStr,
+} from "./traCore.mjs";
+import { generateVapidKeys, sendWebPush } from "./webPush.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(__dirname, "..");
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".eot": "application/vnd.ms-fontobject",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+};
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data, null, 2);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(chunk);
+  }
+  const text = Buffer.concat(chunks).toString("utf8").trim();
+  if (!text) return {};
+  return JSON.parse(text);
+}
+
+function nowClock() {
+  return new Date().toLocaleTimeString("zh-TW", {
+    timeZone: "Asia/Taipei",
+    hour12: false,
+  });
+}
+
+function loadOrCreateState(stateFile) {
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+  if (fs.existsSync(stateFile)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+      return {
+        vapidKeys: parsed.vapidKeys?.publicKey ? parsed.vapidKeys : generateVapidKeys(),
+        subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
+        tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+        logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+        settings: {
+          hashAlgo: "sha256",
+          token: "",
+          recaptchaToken: "",
+          deviceId: crypto.randomUUID(),
+          lang: "zh-TW",
+          skipDateCheck: false,
+          demoMock: false,
+          webhookUrl: "",
+          ...(parsed.settings || {}),
+        },
+      };
+    } catch {
+      // Fall through to clean state if corrupted
+    }
+  }
+  const initial = {
+    vapidKeys: generateVapidKeys(),
+    subscriptions: [],
+    tasks: [],
+    logs: [],
+    settings: {
+      hashAlgo: "sha256",
+      token: "",
+      recaptchaToken: "",
+      deviceId: crypto.randomUUID(),
+      lang: "zh-TW",
+      skipDateCheck: false,
+      demoMock: false,
+      webhookUrl: "",
+    },
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(initial, null, 2), "utf8");
+  return initial;
+}
+
+export function createBgWatcherServer(options = {}) {
+  const stateFile = options.stateFile || path.join(PROJECT_ROOT, "data", "watcher-state.json");
+  const distDir = options.distDir || path.join(PROJECT_ROOT, "dist");
+  const publicDir = options.publicDir || path.join(PROJECT_ROOT, "public");
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const pushSubject = options.subject || "mailto:admin@tra-redesign.local";
+  const startedAt = Date.now();
+
+  const state = loadOrCreateState(stateFile);
+  const inFlight = new Set();
+
+  function saveState() {
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), "utf8");
+  }
+
+  function addLog(taskId, level, text) {
+    state.logs.unshift({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      time: nowClock(),
+      taskId,
+      level,
+      text,
+    });
+    if (state.logs.length > 80) {
+      state.logs.length = 80;
+    }
+  }
+
+  async function broadcastNotification(payload) {
+    let pushSent = 0;
+    let pushFailed = 0;
+    const stillValid = [];
+
+    for (const sub of state.subscriptions) {
+      try {
+        const res = await sendWebPush(sub, payload, state.vapidKeys, {
+          subject: pushSubject,
+          fetchImpl,
+        });
+        if (res.ok) {
+          pushSent += 1;
+          stillValid.push(sub);
+        } else if (res.gone) {
+          pushFailed += 1;
+        } else {
+          pushFailed += 1;
+          stillValid.push(sub);
+        }
+      } catch {
+        pushFailed += 1;
+        stillValid.push(sub);
+      }
+    }
+    state.subscriptions = stillValid;
+
+    let webhookSent = false;
+    const webhookUrl = String(state.settings.webhookUrl || "").trim();
+    if (webhookUrl) {
+      try {
+        const fullText = `**${payload.title}**\n${payload.body}`;
+        const whResp = await fetchImpl(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: payload.title,
+            body: payload.body,
+            content: fullText,
+            text: fullText,
+          }),
+        });
+        webhookSent = whResp.ok;
+      } catch {
+        webhookSent = false;
+      }
+    }
+
+    saveState();
+    return { pushSent, pushFailed, webhookSent };
+  }
+
+  async function runTaskCheck(taskId) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task || inFlight.has(taskId)) return task || null;
+
+    inFlight.add(taskId);
+    task.lastError = "";
+
+    try {
+      const res = await executeServerWatchCheck(task, {
+        ...state.settings,
+        fetchImpl,
+      });
+      task.checkCount += 1;
+      task.lastCheckedAt = nowClock();
+      task.lastMessage = res.message;
+
+      if (res.outcome === "waiting_sale") {
+        task.status = "waiting_sale";
+        task.matchedTrains = [];
+        task.notifiedSignature = "";
+        addLog(task.id, "warning", res.message);
+      } else if (res.outcome === "blocked_date") {
+        task.status = "blocked";
+        task.enabled = false;
+        task.nextCheckAtMs = null;
+        task.lastError = res.message;
+        task.matchedTrains = [];
+        addLog(task.id, "error", `停止後台盯票：${res.message}`);
+      } else if (res.outcome === "empty") {
+        task.status = task.enabled ? "watching" : "paused";
+        task.matchedTrains = [];
+        task.notifiedSignature = "";
+        addLog(task.id, "info", res.message);
+      } else if (res.outcome === "found") {
+        task.status = "found";
+        task.matchedTrains = res.matched;
+        addLog(task.id, "success", res.message);
+
+        if (res.shouldNotify) {
+          task.notifiedSignature = res.signature;
+          const notice = formatFoundNotification(task, res.matched);
+          const delivery = await broadcastNotification({
+            title: notice.title,
+            body: notice.body,
+            tag: `tra-bg-${task.id}`,
+            url: "/",
+          });
+          addLog(
+            task.id,
+            "success",
+            `已發送後台通知（Web Push 成功 ${delivery.pushSent} 台${delivery.webhookSent ? "、Webhook 成功" : ""}）`,
+          );
+        }
+
+        if (task.stopOnFound) {
+          task.enabled = false;
+          task.nextCheckAtMs = null;
+          addLog(task.id, "info", "已找到有票車次，自動暫停此後台盯票任務");
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      task.checkCount += 1;
+      task.lastCheckedAt = nowClock();
+      task.status = "error";
+      task.lastError = msg;
+      task.lastMessage = msg;
+      addLog(task.id, "error", msg);
+    } finally {
+      inFlight.delete(taskId);
+      if (task.enabled) {
+        const sec = Math.max(5, Number(task.intervalSec) || 30);
+        task.nextCheckAtMs = Date.now() + sec * 1000;
+      }
+      saveState();
+    }
+    return task;
+  }
+
+  let timer = null;
+  if (!options.disableTicker) {
+    timer = setInterval(() => {
+      const now = Date.now();
+      for (const task of state.tasks) {
+        if (!task.enabled || inFlight.has(task.id)) continue;
+        if (task.nextCheckAtMs !== null && now >= task.nextCheckAtMs) {
+          void runTaskCheck(task.id);
+        }
+      }
+    }, 1000);
+    timer.unref?.();
+  }
+
+  async function handleTraProxy(req, res, pathname) {
+    const subPath = pathname.replace(/^\/api\/tra\/?/, "");
+    const targetUrl = `${TRA_BASE_URL}/${subPath}`;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks);
+
+    const forwardHeaders = {};
+    for (const key of ["content-type", "accept", "time", "code", "deviceid", "lang", "recaptchatoken", "version", "model", "token"]) {
+      if (req.headers[key]) forwardHeaders[key] = String(req.headers[key]);
+    }
+    try {
+      const upstream = await fetchImpl(targetUrl, {
+        method: req.method || "POST",
+        headers: forwardHeaders,
+        body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
+      });
+      const respBuf = Buffer.from(await upstream.arrayBuffer());
+      res.writeHead(upstream.status, {
+        "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+      });
+      res.end(respBuf);
+    } catch (err) {
+      sendJson(res, 502, { status: -1, message: `代理連線台鐵失敗: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  }
+
+  function tryServeStatic(res, pathname) {
+    const cleanRel = decodeURIComponent(pathname).replace(/^\/+/, "");
+    if (cleanRel.includes("..")) {
+      res.writeHead(403);
+      res.end("Forbidden");
+      return true;
+    }
+
+    const candidates = [];
+    if (cleanRel) {
+      candidates.push(path.join(distDir, cleanRel));
+      candidates.push(path.join(publicDir, cleanRel));
+    } else {
+      candidates.push(path.join(distDir, "index.html"));
+    }
+
+    for (const fp of candidates) {
+      if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+        const ext = path.extname(fp);
+        res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+        fs.createReadStream(fp).pipe(res);
+        return true;
+      }
+    }
+
+    // SPA history fallback if dist/index.html exists
+    const fallback = path.join(distDir, "index.html");
+    if (!pathname.startsWith("/api/") && fs.existsSync(fallback)) {
+      res.writeHead(200, { "Content-Type": MIME_TYPES[".html"] });
+      fs.createReadStream(fallback).pipe(res);
+      return true;
+    }
+    return false;
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const reqUrl = new URL(req.url || "/", "http://localhost");
+    const pathname = reqUrl.pathname;
+    const method = req.method || "GET";
+
+    try {
+      if (pathname.startsWith("/api/tra")) {
+        await handleTraProxy(req, res, pathname);
+        return;
+      }
+
+      if (pathname === "/api/bg/health" && method === "GET") {
+        sendJson(res, 200, {
+          ok: true,
+          activeTasks: state.tasks.filter((t) => t.enabled).length,
+          totalTasks: state.tasks.length,
+          subscriptionCount: state.subscriptions.length,
+          uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+          demoMock: Boolean(state.settings.demoMock),
+        });
+        return;
+      }
+
+      if (pathname === "/api/bg/vapid-public-key" && method === "GET") {
+        sendJson(res, 200, { publicKey: state.vapidKeys.publicKey });
+        return;
+      }
+
+      if (pathname === "/api/bg/subscribe" && method === "POST") {
+        const sub = await readJsonBody(req);
+        if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+          sendJson(res, 400, { error: "無效的 PushSubscription 物件" });
+          return;
+        }
+        state.subscriptions = state.subscriptions.filter((s) => s.endpoint !== sub.endpoint);
+        state.subscriptions.push(sub);
+        saveState();
+        sendJson(res, 200, { ok: true, subscriptionCount: state.subscriptions.length });
+        return;
+      }
+
+      if (pathname === "/api/bg/unsubscribe" && method === "POST") {
+        const { endpoint } = await readJsonBody(req);
+        if (endpoint) {
+          state.subscriptions = state.subscriptions.filter((s) => s.endpoint !== endpoint);
+          saveState();
+        }
+        sendJson(res, 200, { ok: true, subscriptionCount: state.subscriptions.length });
+        return;
+      }
+
+      if (pathname === "/api/bg/test-push" && method === "POST") {
+        const body = await readJsonBody(req);
+        const delivery = await broadcastNotification({
+          title: body.title || "TRA Redesign 後台測試推播",
+          body: body.body || "即使網頁已關閉，只要看到這則系統通知，代表背景 Web Push 已可正常送達！",
+          tag: "tra-bg-test",
+          url: "/",
+        });
+        addLog("system", "info", `發送測試推播：成功 ${delivery.pushSent} 台 / 失敗 ${delivery.pushFailed} 台`);
+        saveState();
+        sendJson(res, 200, { ok: true, ...delivery, subscriptionCount: state.subscriptions.length });
+        return;
+      }
+
+      if (pathname === "/api/bg/settings" && method === "GET") {
+        sendJson(res, 200, { settings: state.settings });
+        return;
+      }
+
+      if (pathname === "/api/bg/settings" && method === "POST") {
+        const incoming = await readJsonBody(req);
+        state.settings = {
+          ...state.settings,
+          ...incoming,
+        };
+        saveState();
+        sendJson(res, 200, { ok: true, settings: state.settings });
+        return;
+      }
+
+      if (pathname === "/api/bg/tasks" && method === "GET") {
+        sendJson(res, 200, {
+          tasks: state.tasks,
+          logs: state.logs,
+          subscriptionCount: state.subscriptions.length,
+        });
+        return;
+      }
+
+      if (pathname === "/api/bg/tasks" && method === "POST") {
+        const body = await readJsonBody(req);
+        parseDateStr(body.date);
+        if (!body.fromStation || !body.toStation) {
+          sendJson(res, 400, { error: "請提供起站與訖站代碼" });
+          return;
+        }
+        const task = {
+          id: `bg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          fromStation: String(body.fromStation),
+          toStation: String(body.toStation),
+          date: String(body.date),
+          startTime: String(body.startTime || "00:00"),
+          endTime: String(body.endTime || "23:59"),
+          trainNos: Array.isArray(body.trainNos) ? body.trainNos.map(String).filter(Boolean) : [],
+          ticketCount: Math.max(1, Number(body.ticketCount) || 1),
+          bicycleCount: Math.max(0, Number(body.bicycleCount) || 0),
+          trainType: String(body.trainType || "NORMAL"),
+          favSeat: String(body.favSeat || "NONE"),
+          allowStand: Boolean(body.allowStand),
+          requireCollegeStudent: Boolean(body.requireCollegeStudent),
+          intervalSec: Math.max(5, Number(body.intervalSec) || 30),
+          stopOnFound: body.stopOnFound !== undefined ? Boolean(body.stopOnFound) : true,
+          waitUntilOnSale: Boolean(body.waitUntilOnSale),
+          enabled: true,
+          status: "watching",
+          checkCount: 0,
+          lastCheckedAt: null,
+          nextCheckAtMs: Date.now() + Math.max(5, Number(body.intervalSec) || 30) * 1000,
+          lastMessage: "已建立後台盯票任務...",
+          lastError: "",
+          matchedTrains: [],
+          notifiedSignature: "",
+        };
+        state.tasks.unshift(task);
+        addLog(task.id, "info", `建立後台盯票：${task.date} (${task.startTime}~${task.endTime})`);
+        saveState();
+        if (body.runImmediately !== false) {
+          await runTaskCheck(task.id);
+        }
+        sendJson(res, 201, { task, logs: state.logs });
+        return;
+      }
+
+      const taskActionMatch = /^\/api\/bg\/tasks\/([^/]+)\/(toggle|check)$/.exec(pathname);
+      if (taskActionMatch && method === "POST") {
+        const [, id, action] = taskActionMatch;
+        const task = state.tasks.find((t) => t.id === id);
+        if (!task) {
+          sendJson(res, 404, { error: "找不到該盯票任務" });
+          return;
+        }
+        if (action === "toggle") {
+          task.enabled = !task.enabled;
+          if (task.enabled) {
+            task.status = "watching";
+            task.notifiedSignature = "";
+            task.nextCheckAtMs = Date.now() + Math.max(5, task.intervalSec) * 1000;
+            addLog(task.id, "info", "恢復後台盯票");
+            saveState();
+            await runTaskCheck(task.id);
+          } else {
+            task.nextCheckAtMs = null;
+            if (task.status !== "found") task.status = "paused";
+            addLog(task.id, "info", "暫停後台盯票");
+            saveState();
+          }
+          sendJson(res, 200, { task, logs: state.logs });
+          return;
+        }
+        if (action === "check") {
+          await runTaskCheck(task.id);
+          sendJson(res, 200, { task, logs: state.logs });
+          return;
+        }
+      }
+
+      const taskDeleteMatch = /^\/api\/bg\/tasks\/([^/]+)$/.exec(pathname);
+      if (taskDeleteMatch && method === "DELETE") {
+        const [, id] = taskDeleteMatch;
+        state.tasks = state.tasks.filter((t) => t.id !== id);
+        saveState();
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (tryServeStatic(res, pathname)) {
+        return;
+      }
+
+      sendJson(res, 404, { error: "Not Found" });
+    } catch (err) {
+      sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  return {
+    server,
+    state,
+    runTaskCheck,
+    broadcastNotification,
+    close: () => {
+      if (timer) clearInterval(timer);
+      return new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+const isEntrypoint =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  const port = Number(process.env.PORT) || 8787;
+  const host = process.env.HOST || "127.0.0.1";
+  const instance = createBgWatcherServer();
+  instance.server.listen(port, host, () => {
+    console.log(`TRA-Redesign 後台盯票與推播伺服器已啟動: http://${host}:${port}`);
+  });
+}

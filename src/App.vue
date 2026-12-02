@@ -2,9 +2,11 @@
 import { computed, ref } from "vue";
 import { useTheme } from "vuetify";
 import DiscountPanel from "@/components/DiscountPanel.vue";
+import PwaInstallDialog from "@/components/PwaInstallDialog.vue";
 import SaleDatesPanel from "@/components/SaleDatesPanel.vue";
 import SeatsPanel from "@/components/SeatsPanel.vue";
 import StationsPanel from "@/components/StationsPanel.vue";
+import TicketWatcherPanel from "@/components/TicketWatcherPanel.vue";
 import TimetablePanel from "@/components/TimetablePanel.vue";
 import TrainNoPanel from "@/components/TrainNoPanel.vue";
 import { useTraApp } from "@/composables/useTraApp";
@@ -13,12 +15,21 @@ import { getStationName } from "@/lib/stations";
 import { DIRECT_BASE_URL, PROXY_BASE_URL } from "@/lib/traClient";
 
 const theme = useTheme();
-const { settings, sharedQuery, latestSaleWindow } = useTraApp();
+const {
+  settings,
+  sharedQuery,
+  latestSaleWindow,
+  activeWatchCount,
+  foundWatchCount,
+  bannerAlert,
+  clearFoundBadge,
+} = useTraApp();
 
-const activeTab = ref<"timetable" | "seats" | "train" | "discount" | "sale-dates" | "stations">(
-  "timetable",
-);
+const activeTab = ref<
+  "timetable" | "seats" | "watcher" | "train" | "discount" | "sale-dates" | "stations"
+>("timetable");
 const settingsDrawer = ref(false);
+const pwaDialog = ref(false);
 
 const baseUrlPresets = [
   { title: "Vite Proxy (/api/tra → trc.com.tw，建議瀏覽器使用)", value: PROXY_BASE_URL },
@@ -76,6 +87,11 @@ function toggleTheme() {
           </v-chip>
 
           <v-btn
+            icon="mdi-cellphone-arrow-down"
+            title="安裝為手機 / 桌面 App (PWA)"
+            @click="pwaDialog = true"
+          />
+          <v-btn
             :icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'"
             :title="isDark ? '切換淺色主題' : '切換深色主題'"
             @click="toggleTheme"
@@ -95,6 +111,16 @@ function toggleTheme() {
         <v-tabs v-model="activeTab" show-arrows bg-color="primary">
           <v-tab value="timetable" prepend-icon="mdi-clock-outline">班次時刻與優惠</v-tab>
           <v-tab value="seats" prepend-icon="mdi-seat-recline-normal">剩餘座位</v-tab>
+          <v-tab value="watcher" prepend-icon="mdi-radar">
+            盯票通知
+            <v-badge
+              v-if="foundWatchCount > 0 || activeWatchCount > 0"
+              :content="foundWatchCount > 0 ? foundWatchCount : activeWatchCount"
+              :color="foundWatchCount > 0 ? 'success' : 'warning'"
+              inline
+              class="ml-1"
+            />
+          </v-tab>
           <v-tab value="train" prepend-icon="mdi-transit-connection-variant">車次動態</v-tab>
           <v-tab value="discount" prepend-icon="mdi-percent-box">大學生折數</v-tab>
           <v-tab value="sale-dates" prepend-icon="mdi-calendar-range">售票日期</v-tab>
@@ -208,7 +234,10 @@ function toggleTheme() {
             <TimetablePanel />
           </v-window-item>
           <v-window-item value="seats">
-            <SeatsPanel />
+            <SeatsPanel @open-watcher="activeTab = 'watcher'" />
+          </v-window-item>
+          <v-window-item value="watcher">
+            <TicketWatcherPanel />
           </v-window-item>
           <v-window-item value="train">
             <TrainNoPanel />
@@ -225,5 +254,26 @@ function toggleTheme() {
         </v-window>
       </v-container>
     </v-main>
+
+    <v-snackbar
+      v-model="bannerAlert.show"
+      color="success"
+      location="top right"
+      timeout="12000"
+      multi-line
+    >
+      <div class="font-weight-bold mb-1">{{ bannerAlert.title }}</div>
+      <div class="text-body-2" style="white-space: pre-line;">{{ bannerAlert.body }}</div>
+      <template #actions>
+        <v-btn variant="text" color="white" @click="activeTab = 'watcher'; clearFoundBadge()">
+          查看
+        </v-btn>
+        <v-btn variant="text" color="white" @click="clearFoundBadge">
+          關閉
+        </v-btn>
+      </template>
+    </v-snackbar>
+
+    <PwaInstallDialog v-model="pwaDialog" />
   </v-app>
 </template>
