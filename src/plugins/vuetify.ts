@@ -1,7 +1,50 @@
 import "vuetify/styles";
-import { createVuetify } from "vuetify";
+import { createVuetify, type IconSet } from "vuetify";
+import { aliases as mdiAliases, mdi } from "vuetify/iconsets/mdi";
+import UseAnimationIcon from "@/components/UseAnimationIcon.vue";
 
 export default createVuetify({
+  icons: {
+    defaultSet: "mdi",
+    sets: {
+      mdi,
+      ua: {
+        component: UseAnimationIcon as unknown as IconSet["component"],
+      },
+    },
+    aliases: {
+      ...mdiAliases,
+      complete: "ua:checkCircle",
+      cancel: "ua:xOctagon",
+      close: "ua:error",
+      delete: "ua:trash2",
+      clear: "ua:xOctagon",
+      success: "ua:checkCircle",
+      info: "ua:info",
+      warning: "ua:alertTriangle",
+      error: "ua:alertOctagon",
+      prev: "ua:chevronLeft",
+      next: "ua:chevronRight",
+      first: "ua:chevronsLeft",
+      last: "ua:chevronsRight",
+      expand: "ua:chevronDown",
+      collapse: "ua:chevronUp",
+      menu: "ua:menu",
+      calendar: "ua:calendar",
+      edit: "ua:edit",
+      sortAsc: "ua:arrowUp",
+      sortDesc: "ua:arrowDown",
+      dropdown: "ua:chevronDown",
+      plus: "ua:plusCircle",
+      minus: "ua:minusCircle",
+      upload: "ua:uploadCloud",
+      checkboxOn: "ua:checkBox@end",
+      checkboxOff: "ua:square",
+      checkboxIndeterminate: "ua:minusSquare",
+      radioOn: "ua:radioButton@end",
+      radioOff: "ua:circle",
+    },
+  },
   theme: {
     defaultTheme: "traLight",
     themes: {

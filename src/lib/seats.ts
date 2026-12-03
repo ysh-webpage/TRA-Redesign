@@ -44,7 +44,7 @@ export function resolvePreferredSeatInfo(
         hasPreferredSeat: true,
         statusText: "符合優先座位",
         color: "success",
-        icon: "mdi-check-circle-outline",
+        icon: "ua:checkCircle",
         isMatchChgSeat,
       };
     }
@@ -54,7 +54,7 @@ export function resolvePreferredSeatInfo(
       hasPreferredSeat: null,
       statusText: "未指定偏好",
       color: "default",
-      icon: "mdi-minus",
+      icon: "ua:minus",
       isMatchChgSeat,
     };
   }
@@ -66,7 +66,7 @@ export function resolvePreferredSeatInfo(
       hasPreferredSeat: false,
       statusText: `無${favSeatLabel}`,
       color: "warning",
-      icon: "mdi-close-circle-outline",
+      icon: "ua:xOctagon",
       isMatchChgSeat,
     };
   }
@@ -78,7 +78,7 @@ export function resolvePreferredSeatInfo(
       hasPreferredSeat: true,
       statusText: `有${favSeatLabel}`,
       color: "success",
-      icon: "mdi-check-circle-outline",
+      icon: "ua:checkCircle",
       isMatchChgSeat,
     };
   }
@@ -90,7 +90,7 @@ export function resolvePreferredSeatInfo(
       hasPreferredSeat: false,
       statusText: `無${favSeatLabel}`,
       color: "warning",
-      icon: "mdi-alert-circle-outline",
+      icon: "ua:alertCircle",
       isMatchChgSeat,
     };
   }
@@ -101,7 +101,7 @@ export function resolvePreferredSeatInfo(
     hasPreferredSeat: null,
     statusText: `${favSeatLabel} (未回傳)`,
     color: "default",
-    icon: "mdi-help-circle-outline",
+    icon: "ua:help",
     isMatchChgSeat,
   };
 }

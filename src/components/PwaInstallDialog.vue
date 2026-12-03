@@ -126,7 +126,7 @@ function dismissForWeek() {
       </div>
 
       <v-list density="compact" class="bg-transparent pa-0 mb-3">
-        <v-list-item prepend-icon="mdi-bell-ring-outline" class="px-0">
+        <v-list-item prepend-icon="ua:notification3" class="px-0">
           <v-list-item-title class="text-body-2 font-weight-medium">
             關掉網頁也能接收有票推播
           </v-list-item-title>
@@ -134,7 +134,7 @@ function dismissForWeek() {
             特別是在 iOS (16.4+)，必須先加入主畫面才能接收網站 Web Push 通知。
           </v-list-item-subtitle>
         </v-list-item>
-        <v-list-item prepend-icon="mdi-lightning-bolt-outline" class="px-0">
+        <v-list-item prepend-icon="ua:zap" class="px-0">
           <v-list-item-title class="text-body-2 font-weight-medium">
             全螢幕原生體驗、秒開 240 站離線查詢
           </v-list-item-title>
@@ -150,11 +150,11 @@ function dismissForWeek() {
       <v-card v-else-if="isIos" variant="tonal" color="primary" class="pa-3 mb-3">
         <div class="text-subtitle-2 font-weight-bold mb-2">iPhone / iPad 安裝步驟（Safari）：</div>
         <div class="d-flex align-center ga-2 text-body-2 mb-2">
-          <v-icon size="small" color="primary">mdi-export-variant</v-icon>
+          <v-icon size="small" color="primary">ua:share</v-icon>
           <span>1. 點擊瀏覽器下方工具列的「<strong>分享</strong>」按鈕</span>
         </div>
         <div class="d-flex align-center ga-2 text-body-2">
-          <v-icon size="small" color="primary">mdi-plus-box-outline</v-icon>
+          <v-icon size="small" color="primary">ua:plusSquare</v-icon>
           <span>2. 向下滑動並選擇「<strong>加入主畫面</strong>」→ 點「新增」</span>
         </div>
       </v-card>
@@ -163,11 +163,11 @@ function dismissForWeek() {
       <v-card v-else variant="tonal" color="secondary" class="pa-3 mb-3">
         <div class="text-subtitle-2 font-weight-bold mb-2">手動加入主畫面步驟：</div>
         <div class="d-flex align-center ga-2 text-body-2 mb-1">
-          <v-icon size="small">mdi-dots-vertical</v-icon>
+          <v-icon size="small">ua:moreVertical</v-icon>
           <span>1. 點擊瀏覽器右上角選單（<strong>⋮</strong>）</span>
         </div>
         <div class="d-flex align-center ga-2 text-body-2">
-          <v-icon size="small">mdi-cellphone-arrow-down</v-icon>
+          <v-icon size="small">ua:smartphone</v-icon>
           <span>2. 選擇「<strong>安裝應用程式</strong>」或「<strong>加到主畫面</strong>」</span>
         </div>
         <div class="text-caption text-medium-emphasis mt-2">
@@ -190,7 +190,7 @@ function dismissForWeek() {
           v-if="deferredPrompt"
           color="primary"
           variant="flat"
-          prepend-icon="mdi-download"
+          prepend-icon="ua:download"
           :loading="installing"
           @click="handleInstallClick"
         >

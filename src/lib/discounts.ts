@@ -35,7 +35,7 @@ export function buildDiscountTag(
     estimatedPrice: est,
     fullText: `${parts.join("")}${priceSuffix}`,
     color: isCollege ? "info" : "warning",
-    icon: isCollege ? "mdi-school" : "mdi-weather-sunset-up",
+    icon: isCollege ? "ua:award" : "ua:sunrise",
   };
 }
 

@@ -52,19 +52,19 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 function statusMeta(status: WatchStatus): { label: string; color: string; icon: string } {
   switch (status) {
     case "watching":
-      return { label: "盯票中", color: "primary", icon: "mdi-radar" };
+      return { label: "盯票中", color: "primary", icon: "ua:radio" };
     case "waiting_sale":
-      return { label: "等待開賣", color: "warning", icon: "mdi-timer-sand" };
+      return { label: "等待開賣", color: "warning", icon: "ua:loading" };
     case "found":
-      return { label: "已找到有票", color: "success", icon: "mdi-check-circle" };
+      return { label: "已找到有票", color: "success", icon: "ua:checkCircle" };
     case "paused":
-      return { label: "已暫停", color: "default", icon: "mdi-pause-circle-outline" };
+      return { label: "已暫停", color: "default", icon: "ua:playPause" };
     case "blocked":
-      return { label: "日期不符", color: "error", icon: "mdi-calendar-alert" };
+      return { label: "日期不符", color: "error", icon: "ua:calendar" };
     case "error":
-      return { label: "發生錯誤", color: "error", icon: "mdi-alert-circle" };
+      return { label: "發生錯誤", color: "error", icon: "ua:alertCircle" };
     default:
-      return { label: "待機中", color: "default", icon: "mdi-circle-outline" };
+      return { label: "待機中", color: "default", icon: "ua:circle" };
   }
 }
 
@@ -307,7 +307,7 @@ onUnmounted(() => {
               size="small"
               :color="bgOnline ? 'success' : 'warning'"
               variant="flat"
-              :prepend-icon="bgOnline ? 'mdi-server' : 'mdi-laptop'"
+              :prepend-icon="bgOnline ? 'ua:server' : 'ua:monitor'"
             >
               {{ bgOnline ? "後台伺服器線上" : "僅前端分頁模式（未偵測到 /api/admin）" }}
             </v-chip>
@@ -316,7 +316,7 @@ onUnmounted(() => {
               size="small"
               color="secondary"
               variant="tonal"
-              prepend-icon="mdi-clock-check-outline"
+              prepend-icon="ua:clock"
             >
               已運行 {{ formatUptime(adminOverview.health.uptimeSec) }}
             </v-chip>
@@ -337,7 +337,7 @@ onUnmounted(() => {
           <v-btn
             variant="tonal"
             color="primary"
-            prepend-icon="mdi-refresh"
+            prepend-icon="ua:refresh"
             :loading="loading"
             @click="refreshAdmin(false)"
           >
@@ -349,7 +349,7 @@ onUnmounted(() => {
       <!-- Optional Server Admin Password Gate -->
       <v-card v-if="authRequired && !authenticated" variant="outlined" class="pa-4 mt-4">
         <div class="text-subtitle-1 font-weight-bold mb-2">
-          <v-icon class="mr-1" color="warning">mdi-lock</v-icon>
+          <v-icon class="mr-1" color="warning">ua:lock</v-icon>
           伺服器已啟用管理員密碼保護 (ADMIN_PASSWORD)
         </div>
         <v-row dense class="align-center">
@@ -358,7 +358,7 @@ onUnmounted(() => {
               v-model="adminPasswordInput"
               label="輸入管理員密碼"
               type="password"
-              prepend-inner-icon="mdi-key"
+              prepend-inner-icon="ua:key"
               hide-details
               @keyup.enter="handleAdminLogin"
             />
@@ -417,7 +417,7 @@ onUnmounted(() => {
     <!-- Policy Configuration: Minimum Watch Interval -->
     <v-card class="pa-4">
       <div class="text-subtitle-1 font-weight-bold mb-1">
-        <v-icon class="mr-1" color="warning">mdi-timer-cog-outline</v-icon>
+        <v-icon class="mr-1" color="warning">ua:settings2</v-icon>
         限制最短盯票秒數
       </div>
       <div class="text-body-2 text-medium-emphasis mb-3">
@@ -432,7 +432,7 @@ onUnmounted(() => {
             min="1"
             max="3600"
             label="最短盯票間隔（秒）"
-            prepend-inner-icon="mdi-speedometer-slow"
+            prepend-inner-icon="ua:activity"
             suffix="秒"
           />
         </v-col>
@@ -456,7 +456,7 @@ onUnmounted(() => {
             color="warning"
             block
             size="large"
-            prepend-icon="mdi-content-save-cog"
+            prepend-icon="ua:save"
             :loading="savingConfig"
             :disabled="authRequired && !authenticated"
             @click="handleSaveMinInterval"
@@ -471,7 +471,7 @@ onUnmounted(() => {
     <v-card class="pa-4">
       <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-3">
         <div class="text-subtitle-1 font-weight-bold">
-          <v-icon class="mr-1" color="primary">mdi-clipboard-list-outline</v-icon>
+          <v-icon class="mr-1" color="primary">ua:clipboard</v-icon>
           現有盯票任務（共 {{ filteredTasks.length }} 筆）
         </div>
         <v-btn-toggle v-model="taskStatusFilter" mandatory density="compact" color="primary" variant="outlined">
@@ -623,14 +623,14 @@ onUnmounted(() => {
     <v-card class="pa-4">
       <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-3">
         <div class="text-subtitle-1 font-weight-bold">
-          <v-icon class="mr-1" color="secondary">mdi-text-box-search-outline</v-icon>
+          <v-icon class="mr-1" color="secondary">ua:fileText</v-icon>
           系統與盯票 Log（顯示 {{ filteredLogs.length }} / {{ allLogs.length }} 筆）
         </div>
         <v-btn
           size="small"
           variant="tonal"
           color="error"
-          prepend-icon="mdi-delete-sweep"
+          prepend-icon="ua:trash2"
           :disabled="allLogs.length === 0 || (authRequired && !authenticated)"
           @click="handleClearAllLogs"
         >
@@ -669,7 +669,7 @@ onUnmounted(() => {
           <v-text-field
             v-model="logKeyword"
             label="搜尋關鍵字（訊息內容 / 任務 ID / 車次）"
-            prepend-inner-icon="mdi-magnify"
+            prepend-inner-icon="ua:searchToX"
             clearable
             hide-details
           />

@@ -36,13 +36,13 @@ async function copyJson() {
     <v-expansion-panel>
       <v-expansion-panel-title>
         <div class="d-flex align-center ga-2">
-          <v-icon size="small" color="secondary">mdi-code-json</v-icon>
+          <v-icon size="small" color="secondary">ua:code</v-icon>
           <span class="font-weight-medium">{{ title }}</span>
         </div>
       </v-expansion-panel-title>
       <v-expansion-panel-text>
         <div class="d-flex justify-end mb-2">
-          <v-btn size="small" variant="tonal" prepend-icon="mdi-content-copy" @click="copyJson">
+          <v-btn size="small" variant="tonal" prepend-icon="ua:copy" @click="copyJson">
             {{ copied ? "已複製" : "複製 JSON" }}
           </v-btn>
         </div>

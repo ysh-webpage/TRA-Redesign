@@ -94,25 +94,25 @@ const permissionMeta = computed(() => {
     case "granted":
       return {
         color: "success",
-        icon: "mdi-bell-check",
+        icon: "ua:notification3",
         text: "已允許瀏覽器通知（有票時會立即彈出系統提醒）",
       };
     case "denied":
       return {
         color: "error",
-        icon: "mdi-bell-off",
+        icon: "ua:notification",
         text: "瀏覽器已封鎖此網站通知，請至網址列左側權限設定改為「允許」",
       };
     case "default":
       return {
         color: "warning",
-        icon: "mdi-bell-ring-outline",
+        icon: "ua:notification3",
         text: "尚未授權瀏覽器通知，建議先點選「啟用瀏覽器通知」",
       };
     default:
       return {
         color: "info",
-        icon: "mdi-information-outline",
+        icon: "ua:info",
         text: "目前環境不支援 Web Notification，有票時仍會以頁內提示與音效提醒",
       };
   }
@@ -359,19 +359,19 @@ async function handleDelete(taskId: string, isBg: boolean) {
 function statusChip(status: WatchStatus): { color: string; label: string; icon: string } {
   switch (status) {
     case "found":
-      return { color: "success", label: "已找到有票！", icon: "mdi-ticket-confirmation" };
+      return { color: "success", label: "已找到有票！", icon: "ua:tag" };
     case "watching":
-      return { color: "primary", label: "盯票中", icon: "mdi-radar" };
+      return { color: "primary", label: "盯票中", icon: "ua:radio" };
     case "waiting_sale":
-      return { color: "warning", label: "等待開賣中", icon: "mdi-clock-alert-outline" };
+      return { color: "warning", label: "等待開賣中", icon: "ua:clock" };
     case "blocked":
-      return { color: "error", label: "日期不可購買已停止", icon: "mdi-calendar-remove" };
+      return { color: "error", label: "日期不可購買已停止", icon: "ua:calendar" };
     case "error":
-      return { color: "error", label: "查詢異常", icon: "mdi-alert-circle" };
+      return { color: "error", label: "查詢異常", icon: "ua:alertCircle" };
     case "paused":
-      return { color: "default", label: "已暫停", icon: "mdi-pause-circle-outline" };
+      return { color: "default", label: "已暫停", icon: "ua:playPause" };
     default:
-      return { color: "default", label: "待命", icon: "mdi-timer-sand" };
+      return { color: "default", label: "待命", icon: "ua:loading" };
   }
 }
 
@@ -389,7 +389,7 @@ function countdownText(task: WatchTask): string {
       <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-3">
         <div class="d-flex align-center ga-3">
           <v-avatar :color="bgOnline ? 'success' : 'warning'" variant="tonal" size="42">
-            <v-icon :icon="bgOnline ? 'mdi-server-network' : 'mdi-server-network-off'" />
+            <v-icon :icon="bgOnline ? 'ua:server' : 'ua:wifiOff'" />
           </v-avatar>
           <div>
             <div class="d-flex align-center ga-2">
@@ -411,7 +411,7 @@ function countdownText(task: WatchTask): string {
           <v-btn
             size="small"
             variant="text"
-            prepend-icon="mdi-refresh"
+            prepend-icon="ua:refresh"
             :loading="bgChecking"
             @click="refreshBgStatus"
           >
@@ -420,7 +420,7 @@ function countdownText(task: WatchTask): string {
           <v-btn
             v-if="bgOnline && !bgSubscribed && isPushSupported()"
             color="primary"
-            prepend-icon="mdi-bell-badge"
+            prepend-icon="ua:notification3"
             :loading="bgActionBusy"
             @click="handleEnableBgWebPush"
           >
@@ -430,7 +430,7 @@ function countdownText(task: WatchTask): string {
             v-if="bgOnline && bgSubscribed"
             color="error"
             variant="tonal"
-            prepend-icon="mdi-bell-off-outline"
+            prepend-icon="ua:notification"
             :loading="bgActionBusy"
             @click="handleDisableBgWebPush"
           >
@@ -440,7 +440,7 @@ function countdownText(task: WatchTask): string {
             v-if="bgOnline"
             color="secondary"
             variant="tonal"
-            prepend-icon="mdi-send"
+            prepend-icon="ua:send"
             :loading="bgActionBusy"
             @click="handleSendBgTestPush"
           >
@@ -508,7 +508,7 @@ function countdownText(task: WatchTask): string {
           <v-btn
             v-if="notifyPermission !== 'granted' && notifyPermission !== 'unsupported'"
             color="primary"
-            prepend-icon="mdi-bell-plus"
+            prepend-icon="ua:notification3"
             @click="handleRequestPermission"
           >
             啟用瀏覽器通知
@@ -516,7 +516,7 @@ function countdownText(task: WatchTask): string {
           <v-btn
             variant="tonal"
             color="secondary"
-            prepend-icon="mdi-bell-ring"
+            prepend-icon="ua:notification3"
             @click="handleTestNotify"
           >
             測試分頁通知
@@ -555,7 +555,7 @@ function countdownText(task: WatchTask): string {
             hide-details
             density="compact"
           />
-          <v-btn size="small" variant="text" prepend-icon="mdi-sync" @click="syncFromShared">
+          <v-btn size="small" variant="text" prepend-icon="ua:refresh" @click="syncFromShared">
             帶入共用路線與日期
           </v-btn>
         </div>
@@ -563,13 +563,13 @@ function countdownText(task: WatchTask): string {
 
       <v-row dense class="align-center">
         <v-col cols="12" sm="5">
-          <StationSelect v-model="watchDraft.fromStation" label="起站" prepend-icon="mdi-map-marker" />
+          <StationSelect v-model="watchDraft.fromStation" label="起站" prepend-icon="ua:mapPin" />
         </v-col>
         <v-col cols="12" sm="2" class="d-flex justify-center">
-          <v-btn icon="mdi-swap-horizontal" variant="tonal" color="secondary" title="對調" @click="swapDraftStations" />
+          <v-btn icon="ua:repeat" variant="tonal" color="secondary" title="對調" @click="swapDraftStations" />
         </v-col>
         <v-col cols="12" sm="5">
-          <StationSelect v-model="watchDraft.toStation" label="訖站" prepend-icon="mdi-flag-checkered" />
+          <StationSelect v-model="watchDraft.toStation" label="訖站" prepend-icon="ua:flag" />
         </v-col>
       </v-row>
 
@@ -590,7 +590,7 @@ function countdownText(task: WatchTask): string {
           <v-text-field
             v-model="trainNosInput"
             label="盯票車次（選填，空白分隔如 123 408）"
-            prepend-inner-icon="mdi-train"
+            prepend-inner-icon="ua:navigation2"
             hint="留白則監控該時段所有有票車次"
           />
         </v-col>
@@ -634,7 +634,7 @@ function countdownText(task: WatchTask): string {
             color="primary"
             block
             size="large"
-            prepend-icon="mdi-radar"
+            prepend-icon="ua:radio"
             @click="handleStartWatch"
           >
             {{ useBgServer && bgOnline ? "啟動後台盯票" : "開始盯票" }}
@@ -650,14 +650,14 @@ function countdownText(task: WatchTask): string {
 
     <!-- Active / Completed Tasks -->
     <v-card v-if="combinedTasks.length === 0" class="pa-6 text-center text-medium-emphasis">
-      <v-icon size="40" class="mb-2">mdi-radar</v-icon>
+      <v-icon size="40" class="mb-2">ua:radio</v-icon>
       <div>目前尚未建立盯票任務。您可以在上方新增，或在「剩餘座位」分頁點選「盯票」。</div>
     </v-card>
 
     <v-card v-for="{ task, isBg } in combinedTasks" :key="task.id" class="pa-4">
       <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-2">
         <div class="d-flex flex-wrap align-center ga-2">
-          <v-chip size="small" :color="isBg ? 'success' : 'secondary'" variant="tonal" :prepend-icon="isBg ? 'mdi-server' : 'mdi-tab'">
+          <v-chip size="small" :color="isBg ? 'success' : 'secondary'" variant="tonal" :prepend-icon="isBg ? 'ua:server' : 'ua:layout'">
             {{ isBg ? "後台關頁持續運行" : "僅此分頁運行" }}
           </v-chip>
           <v-chip :color="statusChip(task.status).color" variant="flat" size="small" :prepend-icon="statusChip(task.status).icon">
@@ -679,7 +679,7 @@ function countdownText(task: WatchTask): string {
             size="small"
             variant="tonal"
             color="primary"
-            prepend-icon="mdi-refresh"
+            prepend-icon="ua:refresh"
             @click="handleRunNow(task.id, isBg)"
           >
             立即檢查
@@ -688,7 +688,7 @@ function countdownText(task: WatchTask): string {
             size="small"
             variant="tonal"
             :color="task.enabled ? 'warning' : 'success'"
-            :prepend-icon="task.enabled ? 'mdi-pause' : 'mdi-play'"
+            :prepend-icon="task.enabled ? 'ua:playPause' : 'ua:playPause@end'"
             @click="handleToggle(task.id, isBg)"
           >
             {{ task.enabled ? "暫停" : "繼續盯票" }}
@@ -697,7 +697,7 @@ function countdownText(task: WatchTask): string {
             size="small"
             variant="text"
             color="error"
-            icon="mdi-delete"
+            icon="ua:trash2"
             title="移除任務"
             @click="handleDelete(task.id, isBg)"
           />

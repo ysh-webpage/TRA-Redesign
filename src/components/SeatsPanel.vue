@@ -164,13 +164,13 @@ watch(
 
     <v-row dense class="align-center">
       <v-col cols="12" sm="5">
-        <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="mdi-map-marker" />
+        <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="ua:mapPin" />
       </v-col>
       <v-col cols="12" sm="2" class="d-flex justify-center">
-        <v-btn icon="mdi-swap-horizontal" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
+        <v-btn icon="ua:repeat" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
       </v-col>
       <v-col cols="12" sm="5">
-        <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="mdi-flag-checkered" />
+        <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="ua:flag" />
       </v-col>
     </v-row>
 
@@ -191,7 +191,7 @@ watch(
         <v-text-field
           v-model="trainNosInput"
           label="指定車次（選填，空白分隔如 408 410）"
-          prepend-inner-icon="mdi-train-variant"
+          prepend-inner-icon="ua:navigation2"
           hint="有填寫會改走 pts131/qryseat/trnno"
         />
       </v-col>
@@ -230,13 +230,13 @@ watch(
           color="secondary"
           variant="tonal"
           size="large"
-          prepend-icon="mdi-radar"
+          prepend-icon="ua:radio"
           title="以目前查詢條件建立盯票通知"
           @click="sendToWatcher"
         >
           盯票
         </v-btn>
-        <v-btn color="primary" size="large" prepend-icon="mdi-seat-recline-normal" :loading="loading" @click="submit">
+        <v-btn color="primary" size="large" prepend-icon="ua:grid" :loading="loading" @click="submit">
           查詢
         </v-btn>
       </v-col>

@@ -11,7 +11,7 @@ const props = withDefaults(
   }>(),
   {
     label: "車站",
-    prependIcon: "mdi-train",
+    prependIcon: "ua:mapPin",
     clearable: false,
   },
 );
@@ -68,7 +68,7 @@ function customFilter(_value: string, query: string, item?: { raw: Station }): b
             size="x-small"
             color="teal"
             variant="tonal"
-            prepend-icon="mdi-bicycle"
+            prepend-icon="ua:wind"
             class="mr-1"
           >
             兩鐵

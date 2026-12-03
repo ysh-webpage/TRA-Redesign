@@ -64,7 +64,7 @@ function toggleTheme() {
             size="small"
             color="warning"
             variant="flat"
-            prepend-icon="mdi-eye-outline"
+            prepend-icon="ua:visibility"
           >
             Dry-Run
           </v-chip>
@@ -73,7 +73,7 @@ function toggleTheme() {
             size="small"
             color="info"
             variant="flat"
-            prepend-icon="mdi-flask-outline"
+            prepend-icon="ua:box"
           >
             離線模擬資料
           </v-chip>
@@ -82,23 +82,23 @@ function toggleTheme() {
             size="small"
             color="error"
             variant="flat"
-            prepend-icon="mdi-calendar-remove"
+            prepend-icon="ua:calendar"
           >
             略過日期檢查
           </v-chip>
 
           <v-btn
-            icon="mdi-cellphone-arrow-down"
+            icon="ua:smartphone"
             title="安裝為手機 / 桌面 App (PWA)"
             @click="pwaDialog = true"
           />
           <v-btn
-            :icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'"
+            :icon="isDark ? 'ua:sun' : 'ua:moon'"
             :title="isDark ? '切換淺色主題' : '切換深色主題'"
             @click="toggleTheme"
           />
           <v-btn
-            prepend-icon="mdi-cog"
+            prepend-icon="ua:settings"
             variant="tonal"
             color="white"
             @click="settingsDrawer = !settingsDrawer"
@@ -110,9 +110,9 @@ function toggleTheme() {
 
       <template #extension>
         <v-tabs v-model="activeTab" show-arrows bg-color="primary">
-          <v-tab value="timetable" prepend-icon="mdi-clock-outline">班次時刻與優惠</v-tab>
-          <v-tab value="seats" prepend-icon="mdi-seat-recline-normal">剩餘座位</v-tab>
-          <v-tab value="watcher" prepend-icon="mdi-radar">
+          <v-tab value="timetable" prepend-icon="ua:clock">班次時刻與優惠</v-tab>
+          <v-tab value="seats" prepend-icon="ua:grid">剩餘座位</v-tab>
+          <v-tab value="watcher" prepend-icon="ua:radio">
             盯票通知
             <v-badge
               v-if="foundWatchCount > 0 || activeWatchCount > 0"
@@ -122,11 +122,11 @@ function toggleTheme() {
               class="ml-1"
             />
           </v-tab>
-          <v-tab value="train" prepend-icon="mdi-transit-connection-variant">車次動態</v-tab>
-          <v-tab value="discount" prepend-icon="mdi-percent-box">大學生折數</v-tab>
-          <v-tab value="sale-dates" prepend-icon="mdi-calendar-range">售票日期</v-tab>
-          <v-tab value="stations" prepend-icon="mdi-map-marker-multiple">車站代碼</v-tab>
-          <v-tab value="admin" prepend-icon="mdi-shield-account">管理員後台</v-tab>
+          <v-tab value="train" prepend-icon="ua:explore">車次動態</v-tab>
+          <v-tab value="discount" prepend-icon="ua:percent">大學生折數</v-tab>
+          <v-tab value="sale-dates" prepend-icon="ua:calendar">售票日期</v-tab>
+          <v-tab value="stations" prepend-icon="ua:mapPin">車站代碼</v-tab>
+          <v-tab value="admin" prepend-icon="ua:shield">管理員後台</v-tab>
         </v-tabs>
       </template>
     </v-app-bar>
@@ -135,7 +135,7 @@ function toggleTheme() {
       <div class="pa-4">
         <div class="d-flex align-center justify-space-between mb-3">
           <span class="text-h6 font-weight-bold">API 連線與 CLI 對應參數</span>
-          <v-btn icon="mdi-close" variant="text" size="small" @click="settingsDrawer = false" />
+          <v-btn icon="ua:error" variant="text" size="small" @click="settingsDrawer = false" />
         </div>
 
         <v-divider class="mb-4" />
@@ -216,7 +216,7 @@ function toggleTheme() {
       <v-container max-width="1240" class="py-6">
         <v-card variant="tonal" color="primary" class="px-4 py-2 mb-4 d-flex flex-wrap align-center justify-space-between ga-2">
           <div class="d-flex flex-wrap align-center ga-2 text-body-2">
-            <v-icon size="small">mdi-routes</v-icon>
+            <v-icon size="small">ua:map</v-icon>
             <span class="font-weight-bold">
               {{ getStationName(sharedQuery.fromStation) }}({{ sharedQuery.fromStation }}) →
               {{ getStationName(sharedQuery.toStation) }}({{ sharedQuery.toStation }})

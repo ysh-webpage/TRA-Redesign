@@ -164,13 +164,13 @@ async function submit() {
 
     <v-row dense class="align-center">
       <v-col cols="12" sm="5">
-        <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="mdi-map-marker" />
+        <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="ua:mapPin" />
       </v-col>
       <v-col cols="12" sm="2" class="d-flex justify-center">
-        <v-btn icon="mdi-swap-horizontal" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
+        <v-btn icon="ua:repeat" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
       </v-col>
       <v-col cols="12" sm="5">
-        <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="mdi-flag-checkered" />
+        <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="ua:flag" />
       </v-col>
     </v-row>
 
@@ -197,7 +197,7 @@ async function submit() {
         <v-select v-model="strategy" :items="strategyItems" label="轉乘策略" />
       </v-col>
       <v-col cols="12" md="2" class="d-flex justify-end">
-        <v-btn color="primary" block size="large" prepend-icon="mdi-magnify" :loading="loading" @click="submit">
+        <v-btn color="primary" block size="large" prepend-icon="ua:searchToX" :loading="loading" @click="submit">
           查詢時刻
         </v-btn>
       </v-col>
@@ -263,7 +263,7 @@ async function submit() {
                   size="small"
                   color="primary"
                   variant="tonal"
-                  prepend-icon="mdi-seat-recline-normal"
+                  prepend-icon="ua:grid"
                   @click="querySeatsForTrain(target)"
                 >
                   {{ r.reservedTargets.length > 1 ? `查 ${target.trainNo} 餘座` : "查詢剩餘座位" }}
@@ -325,7 +325,7 @@ async function submit() {
               size="small"
               color="primary"
               variant="tonal"
-              prepend-icon="mdi-seat-recline-normal"
+              prepend-icon="ua:grid"
               :block="r.reservedTargets.length === 1"
               @click="querySeatsForTrain(target)"
             >

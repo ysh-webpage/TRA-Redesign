@@ -114,7 +114,7 @@ async function submit() {
         <v-combobox
           v-model="trainNos"
           label="車次號碼（可輸入多個，按 Enter 新增）"
-          prepend-inner-icon="mdi-train"
+          prepend-inner-icon="ua:navigation2"
           multiple
           chips
           closable-chips
@@ -122,7 +122,7 @@ async function submit() {
         />
       </v-col>
       <v-col cols="12" md="2" class="d-flex justify-end">
-        <v-btn color="primary" block size="large" prepend-icon="mdi-transit-connection-variant" :loading="loading" @click="submit">
+        <v-btn color="primary" block size="large" prepend-icon="ua:explore" :loading="loading" @click="submit">
           查詢車次
         </v-btn>
       </v-col>

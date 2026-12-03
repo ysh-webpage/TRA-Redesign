@@ -82,7 +82,7 @@ async function querySaleDates() {
       </div>
       <v-btn
         color="primary"
-        prepend-icon="mdi-calendar-search"
+        prepend-icon="ua:calendar"
         :loading="loading"
         @click="querySaleDates"
       >
@@ -96,7 +96,7 @@ async function querySaleDates() {
           v-model="checkTargetDate"
           label="檢查指定乘車日期（YYYY-MM-DD）"
           type="date"
-          prepend-inner-icon="mdi-calendar-check"
+          prepend-inner-icon="ua:calendar"
           :error-messages="checkDateFormatError"
         />
       </v-col>
@@ -120,7 +120,7 @@ async function querySaleDates() {
         :type="dateCheck.canPurchase ? 'success' : 'warning'"
         variant="tonal"
         class="mt-4"
-        :icon="dateCheck.canPurchase ? 'mdi-check-circle' : 'mdi-calendar-alert'"
+        :icon="dateCheck.canPurchase ? 'ua:checkCircle' : 'ua:alertTriangle'"
       >
         <div class="font-weight-bold">
           指定日期檢查 [{{ dateCheck.targetDate }}]：{{ dateCheck.canPurchase ? "已開放購買" : "不可購買" }}

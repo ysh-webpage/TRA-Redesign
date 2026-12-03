@@ -96,7 +96,7 @@ const headers = [
       <v-btn
         variant="tonal"
         color="secondary"
-        prepend-icon="mdi-cloud-sync"
+        prepend-icon="ua:downloadCloud"
         :loading="remoteLoading"
         @click="fetchRemoteStations"
       >
@@ -109,7 +109,7 @@ const headers = [
         <v-text-field
           v-model="keyword"
           label="搜尋站名 / 代碼 / 英文 / 縣市"
-          prepend-inner-icon="mdi-magnify"
+          prepend-inner-icon="ua:searchToX"
           clearable
         />
       </v-col>
@@ -136,7 +136,7 @@ const headers = [
         <span class="font-weight-bold text-primary">{{ item.code }}</span>
       </template>
       <template #item.bike="{ item }">
-        <v-icon v-if="item.bike" color="teal" size="small">mdi-bicycle</v-icon>
+        <v-icon v-if="item.bike" color="teal" size="small">ua:wind</v-icon>
         <span v-else class="text-medium-emphasis">-</span>
       </template>
       <template #item.actions="{ item }">
@@ -159,7 +159,7 @@ const headers = [
               <span class="text-subtitle-1 font-weight-bold">{{ item.name_zh }}</span>
             </div>
             <div class="d-flex align-center ga-1">
-              <v-chip v-if="item.bike" size="x-small" color="teal" variant="tonal" prepend-icon="mdi-bicycle">
+              <v-chip v-if="item.bike" size="x-small" color="teal" variant="tonal" prepend-icon="ua:wind">
                 兩鐵
               </v-chip>
               <v-chip size="x-small" variant="tonal">{{ item.city_zh }} · 等級 {{ item.level }}</v-chip>

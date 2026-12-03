@@ -72,19 +72,19 @@ async function submit() {
 
     <v-row dense class="align-center">
       <v-col cols="12" md="3">
-        <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="mdi-map-marker" />
+        <StationSelect v-model="sharedQuery.fromStation" label="起站" prepend-icon="ua:mapPin" />
       </v-col>
       <v-col cols="12" md="auto" class="d-flex justify-center">
-        <v-btn icon="mdi-swap-horizontal" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
+        <v-btn icon="ua:repeat" variant="tonal" color="secondary" title="起訖站對調" @click="swapStations" />
       </v-col>
       <v-col cols="12" md="3">
-        <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="mdi-flag-checkered" />
+        <StationSelect v-model="sharedQuery.toStation" label="訖站" prepend-icon="ua:flag" />
       </v-col>
       <v-col cols="12" sm="4" md="2">
         <v-text-field v-model="sharedQuery.date" label="乘車日期" type="date" />
       </v-col>
       <v-col cols="12" sm="4" md="2">
-        <v-text-field v-model="trainNo" label="車次號碼" prepend-inner-icon="mdi-train" />
+        <v-text-field v-model="trainNo" label="車次號碼" prepend-inner-icon="ua:navigation2" />
       </v-col>
     </v-row>
 
@@ -96,7 +96,7 @@ async function submit() {
         <v-text-field v-model.number="seatKindCode" type="number" label="席位別代碼 (seatKindCode)" />
       </v-col>
       <v-col cols="12" sm="4" md="2" class="ml-auto">
-        <v-btn color="primary" block size="large" prepend-icon="mdi-percent-box" :loading="loading" @click="submit">
+        <v-btn color="primary" block size="large" prepend-icon="ua:percent" :loading="loading" @click="submit">
           查詢折數
         </v-btn>
       </v-col>
@@ -119,7 +119,7 @@ async function submit() {
       <v-col cols="12" md="6">
         <v-card :color="discountData.collegeStudentTKt ? 'info' : undefined" variant="tonal" class="pa-4 h-100">
           <div class="d-flex align-center ga-2 mb-1">
-            <v-icon>mdi-school</v-icon>
+            <v-icon>ua:award</v-icon>
             <span class="text-subtitle-1 font-weight-bold">大學生優惠</span>
           </div>
           <div v-if="discountData.collegeStudentTKt" class="text-h4 font-weight-bold text-info">
@@ -135,7 +135,7 @@ async function submit() {
       <v-col cols="12" md="6">
         <v-card :color="discountData.earlyBirdTkt ? 'warning' : undefined" variant="tonal" class="pa-4 h-100">
           <div class="d-flex align-center ga-2 mb-1">
-            <v-icon>mdi-weather-sunset-up</v-icon>
+            <v-icon>ua:sunrise</v-icon>
             <span class="text-subtitle-1 font-weight-bold">早鳥優惠</span>
           </div>
           <div v-if="discountData.earlyBirdTkt" class="text-h4 font-weight-bold text-warning">
