@@ -88,7 +88,7 @@ export function createDefaultQueryState(now = new Date()): PersistedQueryState {
       startTime: "00:00",
       endTime: "23:59",
       dateType: 0,
-      trainType: 0,
+      trainType: 1,
       strategy: "DIRECT_ONLY",
     },
     seats: {
@@ -218,7 +218,7 @@ export function loadPersistedQueryState(
         startTime: asClock(tt.startTime, defaults.timetable.startTime),
         endTime: asClock(tt.endTime, defaults.timetable.endTime),
         dateType: tt.dateType === 1 ? 1 : 0,
-        trainType: tt.trainType === 1 || tt.trainType === 2 ? tt.trainType : 0,
+        trainType: tt.trainType === 2 || tt.trainType === 3 ? tt.trainType : 1,
         strategy: asStrategy(tt.strategy, defaults.timetable.strategy),
       },
       seats: {

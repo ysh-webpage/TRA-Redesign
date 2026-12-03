@@ -4,6 +4,10 @@ import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp, type WatchLogEntry } from "@/composables/useTraApp";
 import {
+  openTraBookingApp,
+  type BookingLaunchResult,
+} from "@/lib/appLinks";
+import {
   checkBgTaskNow,
   createBgTask,
   deleteBgTask,
@@ -51,6 +55,7 @@ const {
 const trainNosInput = ref(watchDraft.trainNos.join(" "));
 const formError = ref("");
 const testHint = ref("");
+const appLaunchHint = ref<BookingLaunchResult | null>(null);
 
 // Background Web Push server state
 const bgOnline = ref(false);
@@ -439,6 +444,16 @@ function countdownText(task: WatchTask): string {
   const sec = Math.max(0, Math.ceil((task.nextCheckAtMs - nowMs.value) / 1000));
   return `${sec} 秒後下次檢查`;
 }
+
+async function launchBookingApp(task: WatchTask, trainNo?: string) {
+  appLaunchHint.value = await openTraBookingApp({
+    date: task.date,
+    fromStation: task.fromStation,
+    toStation: task.toStation,
+    trainNo: trainNo || task.trainNos[0],
+    ticketCount: task.ticketCount,
+  });
+}
 </script>
 
 <template>
@@ -723,6 +738,43 @@ function countdownText(task: WatchTask): string {
     </v-card>
 
     <!-- Active / Completed Tasks -->
+    <v-alert
+      v-if="appLaunchHint"
+      type="info"
+      variant="tonal"
+      density="compact"
+      closable
+      @click:close="appLaunchHint = null"
+    >
+      <div class="d-flex flex-wrap align-center justify-space-between ga-2">
+        <span>
+          {{
+            appLaunchHint.platform === "desktop"
+              ? "已開啟台鐵個人訂票網頁"
+              : "已嘗試喚起「台鐵 e訂通」APP"
+          }}
+          <template v-if="appLaunchHint.summary">
+            （{{ appLaunchHint.summary }}{{ appLaunchHint.copied ? "，已複製到剪貼簿" : "" }}）
+          </template>
+        </span>
+        <div class="d-flex flex-wrap ga-2">
+          <v-btn size="x-small" variant="tonal" color="primary" :href="appLaunchHint.schemeUrl">
+            喚起 e訂通 APP
+          </v-btn>
+          <v-btn
+            size="x-small"
+            variant="text"
+            color="primary"
+            :href="appLaunchHint.webUrl"
+            target="_blank"
+            rel="noopener"
+          >
+            台鐵訂票網頁
+          </v-btn>
+        </div>
+      </div>
+    </v-alert>
+
     <v-card v-if="combinedTasks.length === 0" class="pa-6 text-center text-medium-emphasis">
       <v-icon size="40" class="mb-2">ua:radio</v-icon>
       <div>目前尚未建立盯票任務。您可以在上方新增，或在「剩餘座位」分頁點選「盯票」。</div>
@@ -749,6 +801,16 @@ function countdownText(task: WatchTask): string {
         </div>
 
         <div class="d-flex flex-wrap align-center ga-2">
+          <v-btn
+            v-if="task.matchedTrains.length > 0 || task.status === 'found'"
+            size="small"
+            variant="flat"
+            color="success"
+            prepend-icon="ua:smartphone"
+            @click="launchBookingApp(task, task.matchedTrains[0]?.trainNo)"
+          >
+            e 訂通訂票
+          </v-btn>
           <v-btn
             size="small"
             variant="tonal"
@@ -800,6 +862,7 @@ function countdownText(task: WatchTask): string {
               <th>座位狀態</th>
               <th>偏好座位</th>
               <th>優惠 / 大學生折數</th>
+              <th>訂票</th>
             </tr>
           </thead>
           <tbody>
@@ -839,6 +902,17 @@ function countdownText(task: WatchTask): string {
                   </v-chip>
                   <span v-if="m.discountTags.length === 0" class="text-medium-emphasis">-</span>
                 </div>
+              </td>
+              <td>
+                <v-btn
+                  size="x-small"
+                  color="success"
+                  variant="flat"
+                  prepend-icon="ua:smartphone"
+                  @click="launchBookingApp(task, m.trainNo)"
+                >
+                  e 訂通訂票
+                </v-btn>
               </td>
             </tr>
           </tbody>
@@ -885,6 +959,17 @@ function countdownText(task: WatchTask): string {
                 {{ tag.fullText }}
               </v-chip>
             </div>
+            <v-btn
+              size="small"
+              block
+              class="mt-2"
+              color="success"
+              variant="flat"
+              prepend-icon="ua:smartphone"
+              @click="launchBookingApp(task, m.trainNo)"
+            >
+              前往台鐵 e 訂通 APP 訂票
+            </v-btn>
           </v-sheet>
         </div>
       </div>

@@ -83,8 +83,20 @@ describe("browser query persistence", () => {
   it("falls back cleanly when stored JSON is malformed", () => {
     const storage = memoryStorage({ [QUERY_STORAGE_KEY]: "{broken-json" });
     const restored = loadPersistedQueryState(storage, now);
-    expect(restored.sharedQuery.fromStation).toBe("1000");
-    expect(restored.sharedQuery.toStation).toBe("4400");
+    expect(restored.sharedQuery.fromStation).toBe("3360");
+    expect(restored.sharedQuery.toStation).toBe("4220");
     expect(restored.sharedQuery.date).toBe("2026-12-03");
+    expect(restored.timetable.trainType).toBe(1);
+
+    // Migrates legacy timetable trainType=0 -> 1 while keeping 2 (對號) / 3 (非對號)
+    const legacyStorage = memoryStorage({
+      [QUERY_STORAGE_KEY]: JSON.stringify({ timetable: { trainType: 0 } }),
+    });
+    expect(loadPersistedQueryState(legacyStorage, now).timetable.trainType).toBe(1);
+
+    const nonResStorage = memoryStorage({
+      [QUERY_STORAGE_KEY]: JSON.stringify({ timetable: { trainType: 3 } }),
+    });
+    expect(loadPersistedQueryState(nonResStorage, now).timetable.trainType).toBe(3);
   });
 });

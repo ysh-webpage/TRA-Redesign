@@ -220,7 +220,7 @@ function createMockTransport(): TransportFn {
     }
     if (url.endsWith("/pts133/queryByNomalNew")) {
       const datePart = String(body.trnDate ?? body.tripStartTimeBegin ?? todayTaipeiDate()).split(" ")[0];
-      const trainTypeFilter = Number(body.trainType ?? 0);
+      const trainTypeFilter = Number(body.trainType ?? 1);
       const mockTrips = [
         {
           trainNo: "123",
@@ -292,9 +292,9 @@ function createMockTransport(): TransportFn {
         },
       ];
       const filteredTrips =
-        trainTypeFilter === 1
+        trainTypeFilter === 2
           ? mockTrips.filter((t) => t.ptrTrainResults[0].trnClassCode !== 6)
-          : trainTypeFilter === 2
+          : trainTypeFilter === 3
             ? mockTrips.filter((t) => t.ptrTrainResults[0].trnClassCode === 6)
             : mockTrips;
       return {

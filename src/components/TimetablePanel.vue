@@ -4,7 +4,11 @@ import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
 import { extractDiscountMapTags, type FormattedDiscountTag } from "@/lib/discounts";
-import { extractReservedSeatTargets, type ReservedSeatTarget } from "@/lib/seats";
+import {
+  extractReservedSeatTargets,
+  matchesTimetableTrainType,
+  type ReservedSeatTarget,
+} from "@/lib/seats";
 import type { SaleDateCheckResult } from "@/lib/traClient";
 
 const {
@@ -26,6 +30,7 @@ const loading = ref(false);
 const errorMsg = ref("");
 const checkResult = ref<SaleDateCheckResult | null>(null);
 const rawResp = ref<Record<string, unknown> | null>(null);
+const queriedTrainType = ref<number>(trainType.value);
 
 const dateTypeItems = [
   { title: "依出發時間", value: 0 },
@@ -33,9 +38,9 @@ const dateTypeItems = [
 ];
 
 const trainTypeItems = [
-  { title: "全部車種 (0)", value: 0 },
-  { title: "對號列車 (1)", value: 1 },
-  { title: "非對號列車 (2)", value: 2 },
+  { title: "全部車種 (1)", value: 1 },
+  { title: "對號列車 (2)", value: 2 },
+  { title: "非對號列車 (3)", value: 3 },
 ];
 
 const strategyItems = [
@@ -60,7 +65,11 @@ interface TimetableRow {
 const rows = computed<TimetableRow[]>(() => {
   const data = rawResp.value?.data;
   if (!Array.isArray(data)) return [];
-  return data.map((trip: Record<string, unknown>) => {
+  return data
+    .filter((trip: Record<string, unknown>) =>
+      matchesTimetableTrainType(trip, queriedTrainType.value),
+    )
+    .map((trip: Record<string, unknown>) => {
     const trains = Array.isArray(trip.ptrTrainResults)
       ? (trip.ptrTrainResults as Record<string, unknown>[])
       : [];
@@ -139,6 +148,7 @@ async function submit() {
     }
     const client = createClient();
     checkResult.value = await ensureBookableDate(client, sharedQuery.date);
+    queriedTrainType.value = trainType.value;
     rawResp.value = await client.queryTimetable({
       startStation: sharedQuery.fromStation,
       endStation: sharedQuery.toStation,

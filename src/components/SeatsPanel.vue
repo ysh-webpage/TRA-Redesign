@@ -3,6 +3,10 @@ import { computed, ref, toRefs, watch } from "vue";
 import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
+import {
+  openTraBookingApp,
+  type BookingLaunchResult,
+} from "@/lib/appLinks";
 import { extractSeatDiscountTags, type FormattedDiscountTag } from "@/lib/discounts";
 import { resolvePreferredSeatInfo, type PreferredSeatInfo } from "@/lib/seats";
 import type { SaleDateCheckResult } from "@/lib/traClient";
@@ -42,6 +46,7 @@ const errorMsg = ref("");
 const queriedFavSeat = ref("NONE");
 const checkResult = ref<SaleDateCheckResult | null>(null);
 const rawResp = ref<Record<string, unknown> | null>(null);
+const appLaunchHint = ref<BookingLaunchResult | null>(null);
 
 const trainTypeItems = [
   { title: "一般車廂 (NORMAL)", value: "NORMAL" },
@@ -105,6 +110,16 @@ function sendToWatcher() {
     favSeat: favSeat.value,
   });
   emit("open-watcher");
+}
+
+async function launchBookingApp(trainNo: string) {
+  appLaunchHint.value = await openTraBookingApp({
+    date: sharedQuery.date,
+    fromStation: sharedQuery.fromStation,
+    toStation: sharedQuery.toStation,
+    trainNo,
+    ticketCount: Number(ticketCount.value) || 1,
+  });
 }
 
 async function submit() {
@@ -253,6 +268,44 @@ watch(
       購票日期前置檢查通過：{{ checkResult.reason }}
     </v-alert>
 
+    <v-alert
+      v-if="appLaunchHint"
+      type="info"
+      variant="tonal"
+      class="mt-3"
+      density="compact"
+      closable
+      @click:close="appLaunchHint = null"
+    >
+      <div class="d-flex flex-wrap align-center justify-space-between ga-2">
+        <span>
+          {{
+            appLaunchHint.platform === "desktop"
+              ? "已開啟台鐵個人訂票網頁"
+              : "已嘗試喚起「台鐵 e訂通」APP"
+          }}
+          <template v-if="appLaunchHint.summary">
+            （{{ appLaunchHint.summary }}{{ appLaunchHint.copied ? "，已複製到剪貼簿" : "" }}）
+          </template>
+        </span>
+        <div class="d-flex flex-wrap ga-2">
+          <v-btn size="x-small" variant="tonal" color="primary" :href="appLaunchHint.schemeUrl">
+            喚起 e訂通 APP
+          </v-btn>
+          <v-btn
+            size="x-small"
+            variant="text"
+            color="primary"
+            :href="appLaunchHint.webUrl"
+            target="_blank"
+            rel="noopener"
+          >
+            台鐵訂票網頁
+          </v-btn>
+        </div>
+      </div>
+    </v-alert>
+
     <div v-if="rows.length > 0" class="mt-4">
       <v-table class="d-none d-md-block border rounded" hover>
         <thead>
@@ -266,6 +319,7 @@ watch(
             <th>偏好座位</th>
             <th>站票</th>
             <th>優惠 / 大學生折數</th>
+            <th>訂票</th>
           </tr>
         </thead>
         <tbody>
@@ -310,6 +364,17 @@ watch(
                 <span v-if="r.discountTags.length === 0" class="text-medium-emphasis">-</span>
               </div>
             </td>
+            <td>
+              <v-btn
+                size="small"
+                :color="r.isHaveSeat || r.hasStand ? 'success' : 'primary'"
+                :variant="r.isHaveSeat || r.hasStand ? 'flat' : 'tonal'"
+                prepend-icon="ua:smartphone"
+                @click="launchBookingApp(r.trainNo)"
+              >
+                e 訂通訂票
+              </v-btn>
+            </td>
           </tr>
         </tbody>
       </v-table>
@@ -353,7 +418,7 @@ watch(
             <span>半票 <strong class="text-high-emphasis">${{ r.halfTktPrice }}</strong></span>
           </div>
 
-          <div v-if="r.discountTags.length > 0" class="d-flex flex-wrap ga-1">
+          <div v-if="r.discountTags.length > 0" class="d-flex flex-wrap ga-1 mb-2">
             <v-chip
               v-for="tag in r.discountTags"
               :key="tag.fullText"
@@ -365,6 +430,18 @@ watch(
               {{ tag.fullText }}
             </v-chip>
           </div>
+
+          <v-btn
+            size="small"
+            block
+            class="mt-2"
+            :color="r.isHaveSeat || r.hasStand ? 'success' : 'primary'"
+            :variant="r.isHaveSeat || r.hasStand ? 'flat' : 'tonal'"
+            prepend-icon="ua:smartphone"
+            @click="launchBookingApp(r.trainNo)"
+          >
+            前往台鐵 e 訂通 APP 訂票
+          </v-btn>
         </v-card>
       </div>
     </div>

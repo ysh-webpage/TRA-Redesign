@@ -134,7 +134,9 @@ export function isReservedTrainSegment(segment: Record<string, unknown>): boolea
     return false;
   }
 
-  const name = String(segment.trnClassName ?? segment.trainClassName ?? "").trim();
+  const name = String(
+    segment.trnClassName ?? segment.trainClassName ?? segment.trnClassShortName ?? "",
+  ).trim();
   if (/自強|太魯閣|普悠瑪|莒光|復興|新自強|鳴日|觀光/.test(name)) {
     return true;
   }
@@ -143,6 +145,27 @@ export function isReservedTrainSegment(segment: Record<string, unknown>): boolea
   }
 
   return false;
+}
+
+/**
+ * Filter a `queryByNomalNew` trip record against TRA train-type filter:
+ * 1 = 全部車種, 2 = 對號列車, 3 = 非對號列車.
+ */
+export function matchesTimetableTrainType(
+  trip: Record<string, unknown>,
+  trainTypeFilter: number,
+): boolean {
+  if (trainTypeFilter !== 2 && trainTypeFilter !== 3) {
+    return true;
+  }
+  const trains = Array.isArray(trip.ptrTrainResults)
+    ? (trip.ptrTrainResults as Record<string, unknown>[]).filter(
+        (tr) => Boolean(tr) && typeof tr === "object",
+      )
+    : [];
+  const segments = trains.length > 0 ? trains : [trip];
+  const hasReserved = segments.some((seg) => isReservedTrainSegment(seg));
+  return trainTypeFilter === 2 ? hasReserved : !hasReserved;
 }
 
 /** Extract queryable reserved-seat train leg(s) from a `queryByNomalNew` trip record. */

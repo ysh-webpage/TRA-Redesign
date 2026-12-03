@@ -76,6 +76,8 @@ describe("TraClient endpoints and sale date rules", () => {
     });
     expect(requests[0].url).toBe("https://www.trc.com.tw/tra-tip-web/ptr/pts133/queryByNomalNew");
     expect(requests[0].body.tripStartTimeBegin).toBe("2026-12-10 08:00:00");
+    expect(requests[0].body.queryType).toBe("1");
+    expect(requests[0].body.trainType).toBe(1);
 
     await client.queryByTrainNo("2026-12-10", ["123"]);
     expect(requests[1].url).toBe("https://www.trc.com.tw/tra-tip-web/ptr/pts134/queryByTrainNo");

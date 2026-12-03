@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildAndroidIntentUrl,
+  buildBookingSummary,
+  detectClientPlatform,
+  TRA_ANDROID_PACKAGE,
+  TRA_APP_SCHEME,
+  TRA_WEB_BOOKING_URL,
+} from "@/lib/appLinks";
+import {
   extractReservedSeatTargets,
   isReservedTrainSegment,
+  matchesTimetableTrainType,
   resolvePreferredSeatInfo,
 } from "@/lib/seats";
 
@@ -101,5 +110,81 @@ describe("reserved-seat train detection for timetable", () => {
     expect(transferTargets).toEqual([
       { trainNo: "125", fromStation: "1080", toStation: "4400" },
     ]);
+  });
+
+  it("filters timetable trips accurately across all (1), reserved (2), and non-reserved (3)", () => {
+    const expressTrip = {
+      trainNo: "123",
+      ptrTrainResults: [{ trainNo: "123", trnClassCode: 3 }],
+    };
+    const localTrip = {
+      trainNo: "1138",
+      ptrTrainResults: [{ trainNo: "1138", trnClassCode: 6 }],
+    };
+    const mixedTransferTrip = {
+      ptrTrainResults: [
+        { trainNo: "2124", trnClassCode: 6 },
+        { trainNo: "408", trnClassCode: 11 },
+      ],
+    };
+
+    expect(matchesTimetableTrainType(expressTrip, 1)).toBe(true);
+    expect(matchesTimetableTrainType(localTrip, 1)).toBe(true);
+
+    expect(matchesTimetableTrainType(expressTrip, 2)).toBe(true);
+    expect(matchesTimetableTrainType(localTrip, 2)).toBe(false);
+    expect(matchesTimetableTrainType(mixedTransferTrip, 2)).toBe(true);
+
+    expect(matchesTimetableTrainType(expressTrip, 3)).toBe(false);
+    expect(matchesTimetableTrainType(localTrip, 3)).toBe(true);
+    expect(matchesTimetableTrainType(mixedTransferTrip, 3)).toBe(false);
+  });
+});
+
+describe("TRA e-Booking APP launcher helpers", () => {
+  it("detects client platforms and builds Android intent + booking summaries", () => {
+    expect(
+      detectClientPlatform(
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+        5,
+      ),
+    ).toBe("android");
+    expect(
+      detectClientPlatform(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+        5,
+      ),
+    ).toBe("ios");
+    expect(
+      detectClientPlatform(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
+        5,
+      ),
+    ).toBe("ios");
+    expect(
+      detectClientPlatform(
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+        0,
+      ),
+    ).toBe("desktop");
+
+    const intentUrl = buildAndroidIntentUrl();
+    expect(intentUrl).toContain(`package=${TRA_ANDROID_PACKAGE}`);
+    expect(intentUrl).toContain("scheme=ptrapp");
+    expect(intentUrl).toContain(encodeURIComponent(TRA_WEB_BOOKING_URL));
+    expect(TRA_APP_SCHEME).toBe("ptrapp://");
+
+    const summary = buildBookingSummary({
+      date: "2026-12-10",
+      fromStation: "1000",
+      toStation: "7000",
+      trainNo: "408",
+      ticketCount: 2,
+    });
+    expect(summary).toContain("2026-12-10");
+    expect(summary).toContain("1000");
+    expect(summary).toContain("7000");
+    expect(summary).toContain("車次 408");
+    expect(summary).toContain("2 張");
   });
 });
