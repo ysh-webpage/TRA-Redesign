@@ -231,7 +231,7 @@ function toggleTheme() {
 
         <v-window v-model="activeTab">
           <v-window-item value="timetable">
-            <TimetablePanel />
+            <TimetablePanel @open-seats="activeTab = 'seats'" />
           </v-window-item>
           <v-window-item value="seats">
             <SeatsPanel @open-watcher="activeTab = 'watcher'" />

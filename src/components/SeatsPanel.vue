@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
@@ -7,8 +7,15 @@ import { extractSeatDiscountTags, type FormattedDiscountTag } from "@/lib/discou
 import { resolvePreferredSeatInfo, type PreferredSeatInfo } from "@/lib/seats";
 import type { SaleDateCheckResult } from "@/lib/traClient";
 
-const { sharedQuery, swapStations, createClient, ensureBookableDate, prefillWatcherFromSeats } =
-  useTraApp();
+const {
+  sharedQuery,
+  swapStations,
+  createClient,
+  ensureBookableDate,
+  prefillWatcherFromSeats,
+  seatsPrefill,
+  consumeSeatsPrefill,
+} = useTraApp();
 
 const emit = defineEmits<{
   (e: "open-watcher"): void;
@@ -132,6 +139,20 @@ async function submit() {
     loading.value = false;
   }
 }
+
+watch(
+  seatsPrefill,
+  (pending) => {
+    if (!pending) return;
+    const draft = consumeSeatsPrefill();
+    if (!draft) return;
+    startTime.value = draft.startTime;
+    endTime.value = draft.endTime;
+    trainNosInput.value = draft.trainNos.join(",");
+    void submit();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

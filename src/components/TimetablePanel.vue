@@ -4,9 +4,15 @@ import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
 import { extractDiscountMapTags, type FormattedDiscountTag } from "@/lib/discounts";
+import { extractReservedSeatTargets, type ReservedSeatTarget } from "@/lib/seats";
 import type { SaleDateCheckResult } from "@/lib/traClient";
 
-const { sharedQuery, swapStations, createClient, ensureBookableDate } = useTraApp();
+const { sharedQuery, swapStations, createClient, ensureBookableDate, prefillSeatsFromTimetable } =
+  useTraApp();
+
+const emit = defineEmits<{
+  (e: "open-seats"): void;
+}>();
 
 const startTime = ref("00:00");
 const endTime = ref("23:59");
@@ -46,6 +52,7 @@ interface TimetableRow {
   allowBookDate: string;
   discountTags: FormattedDiscountTag[];
   note: string;
+  reservedTargets: ReservedSeatTarget[];
 }
 
 const rows = computed<TimetableRow[]>(() => {
@@ -86,6 +93,12 @@ const rows = computed<TimetableRow[]>(() => {
     const alert = String(trip.trnAlertMsg ?? "");
     const note = [delay, alert].filter(Boolean).join(" ");
 
+    const reservedTargets = extractReservedSeatTargets(
+      trip,
+      sharedQuery.fromStation,
+      sharedQuery.toStation,
+    );
+
     return {
       trainNo,
       dep,
@@ -96,9 +109,22 @@ const rows = computed<TimetableRow[]>(() => {
       allowBookDate: String(trip.allowBookDate ?? ""),
       discountTags: tags,
       note,
+      reservedTargets,
     };
   });
 });
+
+function querySeatsForTrain(target: ReservedSeatTarget) {
+  prefillSeatsFromTimetable({
+    fromStation: target.fromStation,
+    toStation: target.toStation,
+    date: sharedQuery.date,
+    trainNos: [target.trainNo],
+    startTime: "00:00",
+    endTime: "23:59",
+  });
+  emit("open-seats");
+}
 
 async function submit() {
   loading.value = true;
@@ -197,6 +223,7 @@ async function submit() {
             <th>半票</th>
             <th>優惠 / 大學生折數</th>
             <th>誤點 / 備註</th>
+            <th>剩餘座位</th>
           </tr>
         </thead>
         <tbody>
@@ -227,6 +254,22 @@ async function submit() {
               <span v-else class="text-medium-emphasis text-caption">
                 {{ r.allowBookDate ? `可訂日 ${r.allowBookDate}` : "準點" }}
               </span>
+            </td>
+            <td>
+              <div v-if="r.reservedTargets.length > 0" class="d-flex flex-wrap ga-1 py-1">
+                <v-btn
+                  v-for="target in r.reservedTargets"
+                  :key="`${r.trainNo}-${target.trainNo}`"
+                  size="small"
+                  color="primary"
+                  variant="tonal"
+                  prepend-icon="mdi-seat-recline-normal"
+                  @click="querySeatsForTrain(target)"
+                >
+                  {{ r.reservedTargets.length > 1 ? `查 ${target.trainNo} 餘座` : "查詢剩餘座位" }}
+                </v-btn>
+              </div>
+              <span v-else class="text-caption text-medium-emphasis">非對號列車</span>
             </td>
           </tr>
         </tbody>
@@ -262,7 +305,7 @@ async function submit() {
             <span>半票 <strong class="text-high-emphasis">${{ r.childPrice }}</strong></span>
           </div>
 
-          <div v-if="r.discountTags.length > 0" class="d-flex flex-wrap ga-1">
+          <div v-if="r.discountTags.length > 0" class="d-flex flex-wrap ga-1 mb-2">
             <v-chip
               v-for="tag in r.discountTags"
               :key="tag.fullText"
@@ -273,6 +316,21 @@ async function submit() {
             >
               {{ tag.fullText }}
             </v-chip>
+          </div>
+
+          <div v-if="r.reservedTargets.length > 0" class="d-flex flex-wrap ga-2 mt-2">
+            <v-btn
+              v-for="target in r.reservedTargets"
+              :key="`mobile-${r.trainNo}-${target.trainNo}`"
+              size="small"
+              color="primary"
+              variant="tonal"
+              prepend-icon="mdi-seat-recline-normal"
+              :block="r.reservedTargets.length === 1"
+              @click="querySeatsForTrain(target)"
+            >
+              {{ r.reservedTargets.length > 1 ? `查詢車次 ${target.trainNo} 剩餘座位` : "查詢該班剩餘座位" }}
+            </v-btn>
           </div>
         </v-card>
       </div>

@@ -112,59 +112,88 @@ function createMockTransport(): TransportFn {
       };
     }
     if (url.endsWith("/pts133/queryByNomalNew")) {
-      const datePart = String(body.trnDate ?? todayTaipeiDate()).split(" ")[0];
+      const datePart = String(body.trnDate ?? body.tripStartTimeBegin ?? todayTaipeiDate()).split(" ")[0];
+      const trainTypeFilter = Number(body.trainType ?? 0);
+      const mockTrips = [
+        {
+          trainNo: "123",
+          tripStartDepTime: `${datePart} 08:00:00`,
+          tripEndArrTime: `${datePart} 12:12:00`,
+          runningTime: "04:12",
+          tktPrice: 843,
+          childPrice: 422,
+          allowBookDate: todayTaipeiDate(),
+          trnAlertMsg: "",
+          ptrTrainResults: [
+            {
+              trainNo: "123",
+              trnClassCode: 3,
+              trainStartStaCode: body.tripStartStaCode ?? "1000",
+              trainEndStaCode: body.tripEndStaCode ?? "4400",
+              tktPrice: 843,
+              ptrDrivingInfo: { lateMins: 0 },
+              discountInfoMap: {
+                COLLEGE_STUDENT: { discountRate: 0.75, disPlayName: "大學生75折" },
+                EARLY_BIRD: { discountRate: 0.8, disPlayName: "早鳥8折" },
+              },
+            },
+          ],
+        },
+        {
+          trainNo: "125",
+          tripStartDepTime: `${datePart} 10:00:00`,
+          tripEndArrTime: `${datePart} 13:55:00`,
+          runningTime: "03:55",
+          tktPrice: 843,
+          childPrice: 422,
+          allowBookDate: todayTaipeiDate(),
+          trnAlertMsg: "",
+          ptrTrainResults: [
+            {
+              trainNo: "125",
+              trnClassCode: 11,
+              trainStartStaCode: body.tripStartStaCode ?? "1000",
+              trainEndStaCode: body.tripEndStaCode ?? "4400",
+              tktPrice: 843,
+              ptrDrivingInfo: { lateMins: 2 },
+              discountInfoMap: {
+                COLLEGE_STUDENT: { discountRate: 0.7, disPlayName: "大學生7折" },
+              },
+            },
+          ],
+        },
+        {
+          trainNo: "1138",
+          tripStartDepTime: `${datePart} 11:15:00`,
+          tripEndArrTime: `${datePart} 16:40:00`,
+          runningTime: "05:25",
+          tktPrice: 542,
+          childPrice: 271,
+          allowBookDate: "",
+          trnAlertMsg: "",
+          ptrTrainResults: [
+            {
+              trainNo: "1138",
+              trnClassCode: 6,
+              trainStartStaCode: body.tripStartStaCode ?? "1000",
+              trainEndStaCode: body.tripEndStaCode ?? "4400",
+              tktPrice: 542,
+              ptrDrivingInfo: { lateMins: 0 },
+              discountInfoMap: {},
+            },
+          ],
+        },
+      ];
+      const filteredTrips =
+        trainTypeFilter === 1
+          ? mockTrips.filter((t) => t.ptrTrainResults[0].trnClassCode !== 6)
+          : trainTypeFilter === 2
+            ? mockTrips.filter((t) => t.ptrTrainResults[0].trnClassCode === 6)
+            : mockTrips;
       return {
         status: 0,
         message: "OK (Mock)",
-        data: [
-          {
-            trainNo: "123",
-            tripStartDepTime: `${datePart} 08:00:00`,
-            tripEndArrTime: `${datePart} 12:12:00`,
-            runningTime: "04:12",
-            tktPrice: 843,
-            childPrice: 422,
-            allowBookDate: todayTaipeiDate(),
-            trnAlertMsg: "",
-            ptrTrainResults: [
-              {
-                trainNo: "123",
-                trnClassCode: 3,
-                trainStartStaCode: body.tripStartStaCode ?? "1000",
-                trainEndStaCode: body.tripEndStaCode ?? "4400",
-                tktPrice: 843,
-                ptrDrivingInfo: { lateMins: 0 },
-                discountInfoMap: {
-                  COLLEGE_STUDENT: { discountRate: 0.75, disPlayName: "大學生75折" },
-                  EARLY_BIRD: { discountRate: 0.8, disPlayName: "早鳥8折" },
-                },
-              },
-            ],
-          },
-          {
-            trainNo: "3000",
-            tripStartDepTime: `${datePart} 10:00:00`,
-            tripEndArrTime: `${datePart} 13:55:00`,
-            runningTime: "03:55",
-            tktPrice: 843,
-            childPrice: 422,
-            allowBookDate: todayTaipeiDate(),
-            trnAlertMsg: "",
-            ptrTrainResults: [
-              {
-                trainNo: "125",
-                trnClassCode: 11,
-                trainStartStaCode: body.tripStartStaCode ?? "1000",
-                trainEndStaCode: body.tripEndStaCode ?? "4400",
-                tktPrice: 843,
-                ptrDrivingInfo: { lateMins: 2 },
-                discountInfoMap: {
-                  COLLEGE_STUDENT: { discountRate: 0.7, disPlayName: "大學生7折" },
-                },
-              },
-            ],
-          },
-        ],
+        data: filteredTrips,
       };
     }
     if (url.endsWith("/pts134/queryByTrainNo")) {
@@ -300,6 +329,9 @@ export function useTraApp() {
     watchTasks,
     watchLogs,
     watchDraft,
+    seatsPrefill,
+    prefillSeatsFromTimetable,
+    consumeSeatsPrefill,
     notifyPermission,
     soundEnabled,
     bannerAlert,
@@ -349,6 +381,18 @@ const watchDraft = reactive<WatchTaskConfig>({
   stopOnFound: true,
   waitUntilOnSale: false,
 });
+
+export interface SeatsPrefillDraft {
+  fromStation: string;
+  toStation: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  trainNos: string[];
+  nonce: number;
+}
+
+const seatsPrefill = ref<SeatsPrefillDraft | null>(null);
 
 const activeWatchCount = computed(
   () => watchTasks.value.filter((t) => t.enabled).length,
@@ -409,6 +453,35 @@ function prefillWatcherFromSeats(partial: Partial<WatchTaskConfig>) {
     ...partial,
     trainNos: [...(partial.trainNos ?? [])],
   });
+}
+
+function prefillSeatsFromTimetable(params: {
+  fromStation: string;
+  toStation: string;
+  date: string;
+  trainNos: string[];
+  startTime?: string;
+  endTime?: string;
+}) {
+  if (params.fromStation) sharedQuery.fromStation = params.fromStation;
+  if (params.toStation) sharedQuery.toStation = params.toStation;
+  if (params.date) sharedQuery.date = params.date;
+  seatsPrefill.value = {
+    fromStation: sharedQuery.fromStation,
+    toStation: sharedQuery.toStation,
+    date: sharedQuery.date,
+    startTime: params.startTime ?? "00:00",
+    endTime: params.endTime ?? "23:59",
+    trainNos: [...params.trainNos],
+    nonce: Date.now() + Math.random(),
+  };
+}
+
+function consumeSeatsPrefill(): SeatsPrefillDraft | null {
+  const draft = seatsPrefill.value;
+  if (!draft) return null;
+  seatsPrefill.value = null;
+  return draft;
 }
 
 function ensureTickerRunning() {

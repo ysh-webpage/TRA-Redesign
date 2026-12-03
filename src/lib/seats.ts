@@ -105,3 +105,84 @@ export function resolvePreferredSeatInfo(
     isMatchChgSeat,
   };
 }
+
+// Derived from TRA app commons (`trnClass` where `express === true` vs `false`).
+export const RESERVED_TRAIN_CLASS_CODES = new Set(["1", "2", "3", "4", "5", "11"]);
+export const NON_RESERVED_TRAIN_CLASS_CODES = new Set(["6", "7", "10"]);
+
+export interface ReservedSeatTarget {
+  trainNo: string;
+  fromStation: string;
+  toStation: string;
+}
+
+/** Normalize numeric or zero-padded train class codes (e.g. `3`, `"03"` -> `"3"`). */
+export function normalizeTrnClassCode(code: unknown): string {
+  if (code === null || code === undefined) return "";
+  const raw = String(code).trim();
+  if (!raw) return "";
+  return /^\d+$/.test(raw) ? String(Number(raw)) : raw;
+}
+
+/** Determine whether a TRA train segment is a reserved-seat (對號) train. */
+export function isReservedTrainSegment(segment: Record<string, unknown>): boolean {
+  const code = normalizeTrnClassCode(segment.trnClassCode ?? segment.trainClassCode);
+  if (RESERVED_TRAIN_CLASS_CODES.has(code)) {
+    return true;
+  }
+  if (NON_RESERVED_TRAIN_CLASS_CODES.has(code)) {
+    return false;
+  }
+
+  const name = String(segment.trnClassName ?? segment.trainClassName ?? "").trim();
+  if (/自強|太魯閣|普悠瑪|莒光|復興|新自強|鳴日|觀光/.test(name)) {
+    return true;
+  }
+  if (/區間|普快/.test(name)) {
+    return false;
+  }
+
+  return false;
+}
+
+/** Extract queryable reserved-seat train leg(s) from a `queryByNomalNew` trip record. */
+export function extractReservedSeatTargets(
+  trip: Record<string, unknown>,
+  fallbackFromStation: string,
+  fallbackToStation: string,
+): ReservedSeatTarget[] {
+  const trains = Array.isArray(trip.ptrTrainResults)
+    ? (trip.ptrTrainResults as Record<string, unknown>[])
+    : [];
+
+  if (trains.length === 0) {
+    const trainNo = String(trip.trainNo ?? "").trim();
+    if (!trainNo || !isReservedTrainSegment(trip)) {
+      return [];
+    }
+    return [
+      {
+        trainNo,
+        fromStation: fallbackFromStation,
+        toStation: fallbackToStation,
+      },
+    ];
+  }
+
+  const isDirect = trains.length === 1;
+  const targets: ReservedSeatTarget[] = [];
+  for (const tr of trains) {
+    if (!tr || typeof tr !== "object" || !isReservedTrainSegment(tr)) continue;
+    const trainNo = String(tr.trainNo ?? (isDirect ? trip.trainNo : "") ?? "").trim();
+    if (!trainNo) continue;
+    const fromStation = isDirect
+      ? fallbackFromStation || String(tr.trainStartStaCode ?? "")
+      : String(tr.trainStartStaCode ?? fallbackFromStation);
+    const toStation = isDirect
+      ? fallbackToStation || String(tr.trainEndStaCode ?? "")
+      : String(tr.trainEndStaCode ?? fallbackToStation);
+    targets.push({ trainNo, fromStation, toStation });
+  }
+  return targets;
+}
+
