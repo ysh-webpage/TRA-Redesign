@@ -4,6 +4,7 @@ import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
 import { extractSeatDiscountTags, type FormattedDiscountTag } from "@/lib/discounts";
+import { resolvePreferredSeatInfo, type PreferredSeatInfo } from "@/lib/seats";
 import type { SaleDateCheckResult } from "@/lib/traClient";
 
 const { sharedQuery, swapStations, createClient, ensureBookableDate, prefillWatcherFromSeats } =
@@ -28,6 +29,7 @@ const customerId = ref("");
 
 const loading = ref(false);
 const errorMsg = ref("");
+const queriedFavSeat = ref("NONE");
 const checkResult = ref<SaleDateCheckResult | null>(null);
 const rawResp = ref<Record<string, unknown> | null>(null);
 
@@ -52,6 +54,7 @@ interface SeatRow {
   halfTktPrice: unknown;
   isHaveSeat: boolean;
   hasStand: boolean;
+  preferredSeat: PreferredSeatInfo;
   discountTags: FormattedDiscountTag[];
 }
 
@@ -66,6 +69,7 @@ const rows = computed<SeatRow[]>(() => {
     halfTktPrice: item.halfTktPrice ?? "-",
     isHaveSeat: Boolean(item.isHaveSeat),
     hasStand: Boolean(item.hasStand),
+    preferredSeat: resolvePreferredSeatInfo(item, queriedFavSeat.value),
     discountTags: extractSeatDiscountTags(item),
   }));
 });
@@ -104,6 +108,7 @@ async function submit() {
     }
     const client = createClient();
     checkResult.value = await ensureBookableDate(client, sharedQuery.date);
+    queriedFavSeat.value = favSeat.value;
     rawResp.value = await client.querySeats({
       startStation: sharedQuery.fromStation,
       endStation: sharedQuery.toStation,
@@ -234,6 +239,7 @@ async function submit() {
             <th>全票</th>
             <th>半票</th>
             <th>對號座位</th>
+            <th>偏好座位</th>
             <th>站票</th>
             <th>優惠 / 大學生折數</th>
           </tr>
@@ -248,6 +254,16 @@ async function submit() {
             <td>
               <v-chip size="small" :color="r.isHaveSeat ? 'success' : 'error'" variant="tonal">
                 {{ r.isHaveSeat ? "有座" : "無座" }}
+              </v-chip>
+            </td>
+            <td>
+              <v-chip
+                size="small"
+                :color="r.preferredSeat.color"
+                variant="tonal"
+                :prepend-icon="r.preferredSeat.icon"
+              >
+                {{ r.preferredSeat.statusText }}
               </v-chip>
             </td>
             <td>
@@ -281,6 +297,14 @@ async function submit() {
             <div class="d-flex flex-wrap ga-1">
               <v-chip size="small" :color="r.isHaveSeat ? 'success' : 'error'" variant="tonal">
                 {{ r.isHaveSeat ? "有對號座" : "無對號座" }}
+              </v-chip>
+              <v-chip
+                size="small"
+                :color="r.preferredSeat.color"
+                variant="tonal"
+                :prepend-icon="r.preferredSeat.icon"
+              >
+                {{ r.preferredSeat.statusText }}
               </v-chip>
               <v-chip size="small" :color="r.hasStand ? 'info' : 'default'" variant="tonal">
                 {{ r.hasStand ? "可站票" : "無站票" }}

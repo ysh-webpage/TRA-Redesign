@@ -194,6 +194,7 @@ function createMockTransport(): TransportFn {
     if (url.includes("/pts131/qryseat/")) {
       const req = Array.isArray(body) && body[0] ? body[0] : {};
       const datePart = String(req.startDateTime ?? todayTaipeiDate()).split(" ")[0];
+      const reqFav = String(req.favSeat ?? "NONE").toUpperCase();
       return {
         status: 0,
         message: "OK (Mock)",
@@ -206,6 +207,9 @@ function createMockTransport(): TransportFn {
             halfTktPrice: 422,
             isHaveSeat: true,
             hasStand: false,
+            favSeat: reqFav,
+            isMatchPiority: reqFav !== "NONE",
+            isMatchChgSeat: false,
             earlyBirdTkt: true,
             earlyBirdTktDis: 0.8,
             collegeStudentTKt: true,
@@ -219,6 +223,9 @@ function createMockTransport(): TransportFn {
             halfTktPrice: 422,
             isHaveSeat: true,
             hasStand: true,
+            favSeat: reqFav,
+            isMatchPiority: false,
+            isMatchChgSeat: false,
             earlyBirdTkt: false,
             earlyBirdTktDis: null,
             collegeStudentTKt: true,

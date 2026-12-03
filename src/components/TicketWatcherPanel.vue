@@ -697,6 +697,7 @@ function countdownText(task: WatchTask): string {
               <th>抵達</th>
               <th>全票</th>
               <th>座位狀態</th>
+              <th>偏好座位</th>
               <th>優惠 / 大學生折數</th>
             </tr>
           </thead>
@@ -710,6 +711,18 @@ function countdownText(task: WatchTask): string {
                 <v-chip size="x-small" :color="m.isHaveSeat ? 'success' : 'info'" variant="tonal">
                   {{ m.isHaveSeat ? "有對號座" : "可站票" }}
                 </v-chip>
+              </td>
+              <td>
+                <v-chip
+                  v-if="m.preferredSeat"
+                  size="x-small"
+                  :color="m.preferredSeat.color"
+                  variant="tonal"
+                  :prepend-icon="m.preferredSeat.icon"
+                >
+                  {{ m.preferredSeat.statusText }}
+                </v-chip>
+                <span v-else class="text-medium-emphasis">-</span>
               </td>
               <td>
                 <div class="d-flex flex-wrap ga-1 py-1">
@@ -740,9 +753,20 @@ function countdownText(task: WatchTask): string {
           >
             <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-1">
               <span class="font-weight-bold text-primary">車次 {{ m.trainNo }}</span>
-              <v-chip size="x-small" :color="m.isHaveSeat ? 'success' : 'info'" variant="tonal">
-                {{ m.isHaveSeat ? "有對號座" : "可站票" }}
-              </v-chip>
+              <div class="d-flex flex-wrap ga-1">
+                <v-chip size="x-small" :color="m.isHaveSeat ? 'success' : 'info'" variant="tonal">
+                  {{ m.isHaveSeat ? "有對號座" : "可站票" }}
+                </v-chip>
+                <v-chip
+                  v-if="m.preferredSeat && m.preferredSeat.hasPreferredSeat !== null"
+                  size="x-small"
+                  :color="m.preferredSeat.color"
+                  variant="tonal"
+                  :prepend-icon="m.preferredSeat.icon"
+                >
+                  {{ m.preferredSeat.statusText }}
+                </v-chip>
+              </div>
             </div>
             <div class="d-flex flex-wrap align-center justify-space-between ga-2 text-body-2 mb-1">
               <span>{{ m.startTime }} → {{ m.arriveTime }}</span>

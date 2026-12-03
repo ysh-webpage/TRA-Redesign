@@ -1,4 +1,5 @@
 import { extractSeatDiscountTags, type FormattedDiscountTag } from "@/lib/discounts";
+import { resolvePreferredSeatInfo, type PreferredSeatInfo } from "@/lib/seats";
 import { getStationName } from "@/lib/stations";
 import {
   TraClient,
@@ -41,6 +42,7 @@ export interface MatchedSeatTrain {
   halfTktPrice: number | null;
   isHaveSeat: boolean;
   hasStand: boolean;
+  preferredSeat: PreferredSeatInfo;
   collegeStudentTKt: boolean;
   discountTags: FormattedDiscountTag[];
   discountSummary: string;
@@ -76,6 +78,7 @@ export function findAvailableTrains(
     trainNos?: string[];
     allowStand?: boolean;
     requireCollegeStudent?: boolean;
+    favSeat?: string;
   } = {},
 ): MatchedSeatTrain[] {
   const rows = seatsResp?.data;
@@ -116,6 +119,7 @@ export function findAvailableTrains(
       halfTktPrice: typeof item.halfTktPrice === "number" ? item.halfTktPrice : null,
       isHaveSeat,
       hasStand,
+      preferredSeat: resolvePreferredSeatInfo(item, options.favSeat),
       collegeStudentTKt: collegeOk,
       discountTags: tags,
       discountSummary: tags.map((t) => t.fullText).join(", "),
@@ -222,6 +226,7 @@ export async function executeWatchCheck(
     trainNos: task.trainNos,
     allowStand: task.allowStand,
     requireCollegeStudent: task.requireCollegeStudent,
+    favSeat: task.favSeat,
   });
   const signature = buildMatchSignature(matched);
 
