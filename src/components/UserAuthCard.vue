@@ -96,7 +96,7 @@ async function submitLocalAuth() {
         prepend-icon="ua:shield"
         @click="startAuthentikSso"
       >
-        使用 Authentik SSO 登入
+        使用 HARC Wbox 登入
       </v-btn>
       <div v-if="authSession.allowLocalLogin" class="d-flex align-center ga-2 my-4">
         <v-divider />
