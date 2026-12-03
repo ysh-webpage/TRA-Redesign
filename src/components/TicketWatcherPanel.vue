@@ -316,8 +316,11 @@ async function handleStartWatch() {
 
     if (useBgServer.value && bgOnline.value) {
       await syncBgSettings();
-      await createBgTask(cfg);
+      const created = await createBgTask(cfg);
       await refreshBgStatus();
+      if (created.removed) {
+        formError.value = "該車次距離發車已不足 3 分鐘，系統已自動移除任務。";
+      }
     } else {
       addWatchTask(cfg, true);
     }
@@ -626,7 +629,7 @@ function countdownText(task: WatchTask): string {
         <v-col cols="12" sm="6" md="3">
           <v-checkbox v-model="watchDraft.waitUntilOnSale" label="尚未開賣先待命(不打餘票API)" hide-details density="compact" />
         </v-col>
-        <v-col cols="12" md="2" class="d-flex justify-end">
+        <v-col cols="12" md="2" class="d-flex flex-column justify-end ga-1">
           <v-btn
             color="primary"
             block
@@ -636,6 +639,7 @@ function countdownText(task: WatchTask): string {
           >
             {{ useBgServer && bgOnline ? "啟動後台盯票" : "開始盯票" }}
           </v-btn>
+          <span class="text-caption text-medium-emphasis text-center">發車前 3 分鐘自動移除</span>
         </v-col>
       </v-row>
 

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   TRA_BASE_URL,
+  evaluatePreDepartureRemoval,
   executeServerWatchCheck,
   formatFoundNotification,
   parseDateStr,
@@ -232,12 +233,34 @@ export function createBgWatcherServer(options = {}) {
 
     inFlight.add(taskId);
     task.lastError = "";
+    let removedAsExpired = false;
 
     try {
       const res = await executeServerWatchCheck(task, {
         ...state.settings,
         fetchImpl,
       });
+      if (typeof res.resolvedDepartureAtMs === "number") {
+        task.resolvedDepartureAtMs = res.resolvedDepartureAtMs;
+      }
+
+      if (res.outcome === "expired") {
+        removedAsExpired = true;
+        state.tasks = state.tasks.filter((t) => t.id !== task.id);
+        addLog(
+          task.id,
+          "warning",
+          `發車前 3 分鐘自動移除後台任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+        );
+        return {
+          ...task,
+          enabled: false,
+          status: "expired",
+          lastMessage: res.message,
+          removed: true,
+        };
+      }
+
       task.checkCount += 1;
       task.lastCheckedAt = nowClock();
       task.lastMessage = res.message;
@@ -296,7 +319,7 @@ export function createBgWatcherServer(options = {}) {
       addLog(task.id, "error", msg);
     } finally {
       inFlight.delete(taskId);
-      if (task.enabled) {
+      if (!removedAsExpired && task.enabled) {
         const sec = clampIntervalSec(task.intervalSec);
         task.intervalSec = sec;
         task.nextCheckAtMs = Date.now() + sec * 1000;
@@ -306,9 +329,40 @@ export function createBgWatcherServer(options = {}) {
     return task;
   }
 
+  function pruneExpiredTasks(now = new Date()) {
+    const remaining = [];
+    let removedCount = 0;
+    for (const task of state.tasks) {
+      if (inFlight.has(task.id)) {
+        remaining.push(task);
+        continue;
+      }
+      try {
+        if (evaluatePreDepartureRemoval(task, now).expired) {
+          removedCount += 1;
+          addLog(
+            task.id,
+            "warning",
+            `發車前 3 分鐘自動移除後台任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+          );
+          continue;
+        }
+      } catch {
+        // Keep task if date parsing somehow fails unexpectedly
+      }
+      remaining.push(task);
+    }
+    if (removedCount > 0) {
+      state.tasks = remaining;
+      saveState();
+    }
+    return removedCount;
+  }
+
   let timer = null;
   if (!options.disableTicker) {
     timer = setInterval(() => {
+      pruneExpiredTasks();
       const now = Date.now();
       for (const task of state.tasks) {
         if (!task.enabled || inFlight.has(task.id)) continue;
@@ -394,6 +448,7 @@ export function createBgWatcherServer(options = {}) {
       }
 
       if (pathname === "/api/bg/health" && method === "GET") {
+        pruneExpiredTasks();
         sendJson(res, 200, {
           ok: true,
           activeTasks: state.tasks.filter((t) => t.enabled).length,
@@ -494,6 +549,7 @@ export function createBgWatcherServer(options = {}) {
           });
           return;
         }
+        pruneExpiredTasks();
         const minSec = getMinWatchIntervalSec();
         sendJson(res, 200, {
           ok: true,
@@ -581,6 +637,7 @@ export function createBgWatcherServer(options = {}) {
       }
 
       if (pathname === "/api/bg/tasks" && method === "GET") {
+        pruneExpiredTasks();
         sendJson(res, 200, {
           tasks: state.tasks,
           logs: state.logs,
@@ -634,6 +691,10 @@ export function createBgWatcherServer(options = {}) {
           intervalSec,
           stopOnFound: body.stopOnFound !== undefined ? Boolean(body.stopOnFound) : true,
           waitUntilOnSale: Boolean(body.waitUntilOnSale),
+          resolvedDepartureAtMs:
+            typeof body.resolvedDepartureAtMs === "number" && Number.isFinite(body.resolvedDepartureAtMs)
+              ? body.resolvedDepartureAtMs
+              : null,
           enabled: true,
           status: "watching",
           checkCount: 0,
@@ -644,13 +705,21 @@ export function createBgWatcherServer(options = {}) {
           matchedTrains: [],
           notifiedSignature: "",
         };
+        if (evaluatePreDepartureRemoval(task, new Date()).expired) {
+          sendJson(res, 400, {
+            error: "距離發車或監控結束時間已不足 3 分鐘，無法建立盯票任務",
+          });
+          return;
+        }
         state.tasks.unshift(task);
         addLog(task.id, "info", `建立後台盯票：${task.date} (${task.startTime}~${task.endTime})`);
         saveState();
+        let checkedTask = task;
         if (body.runImmediately !== false) {
-          await runTaskCheck(task.id);
+          checkedTask = await runTaskCheck(task.id);
         }
-        sendJson(res, 201, { task, logs: state.logs });
+        const removed = !state.tasks.some((t) => t.id === task.id);
+        sendJson(res, 201, { task: checkedTask, removed, logs: state.logs });
         return;
       }
 
@@ -665,25 +734,40 @@ export function createBgWatcherServer(options = {}) {
         if (action === "toggle") {
           task.enabled = !task.enabled;
           if (task.enabled) {
+            if (evaluatePreDepartureRemoval(task, new Date()).expired) {
+              state.tasks = state.tasks.filter((t) => t.id !== task.id);
+              addLog(
+                task.id,
+                "warning",
+                `發車前 3 分鐘自動移除後台任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+              );
+              saveState();
+              sendJson(res, 200, { task: { ...task, enabled: false, status: "expired" }, removed: true, logs: state.logs });
+              return;
+            }
             task.status = "watching";
             task.notifiedSignature = "";
             task.intervalSec = clampIntervalSec(task.intervalSec);
             task.nextCheckAtMs = Date.now() + task.intervalSec * 1000;
             addLog(task.id, "info", "恢復後台盯票");
             saveState();
-            await runTaskCheck(task.id);
+            const checked = await runTaskCheck(task.id);
+            const removed = !state.tasks.some((t) => t.id === task.id);
+            sendJson(res, 200, { task: checked, removed, logs: state.logs });
+            return;
           } else {
             task.nextCheckAtMs = null;
             if (task.status !== "found") task.status = "paused";
             addLog(task.id, "info", "暫停後台盯票");
             saveState();
           }
-          sendJson(res, 200, { task, logs: state.logs });
+          sendJson(res, 200, { task, removed: false, logs: state.logs });
           return;
         }
         if (action === "check") {
-          await runTaskCheck(task.id);
-          sendJson(res, 200, { task, logs: state.logs });
+          const checked = await runTaskCheck(task.id);
+          const removed = !state.tasks.some((t) => t.id === task.id);
+          sendJson(res, 200, { task: checked, removed, logs: state.logs });
           return;
         }
       }
@@ -715,6 +799,7 @@ export function createBgWatcherServer(options = {}) {
     server,
     state,
     runTaskCheck,
+    pruneExpiredTasks,
     broadcastNotification,
     close: () => {
       if (timer) clearInterval(timer);

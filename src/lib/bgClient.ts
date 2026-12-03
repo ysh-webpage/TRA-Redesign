@@ -114,7 +114,9 @@ export function listBgTasks(): Promise<BgTasksResponse> {
   return bgJson<BgTasksResponse>("/api/bg/tasks");
 }
 
-export function createBgTask(config: WatchTaskConfig): Promise<{ task: WatchTask; logs: WatchLogEntry[] }> {
+export function createBgTask(
+  config: WatchTaskConfig,
+): Promise<{ task: WatchTask; removed?: boolean; logs: WatchLogEntry[] }> {
   return bgJson("/api/bg/tasks", {
     method: "POST",
     body: JSON.stringify(config),

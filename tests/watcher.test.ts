@@ -6,6 +6,7 @@ import {
 } from "@/lib/notifications";
 import { TraClient } from "@/lib/traClient";
 import {
+  evaluatePreDepartureRemoval,
   executeWatchCheck,
   findAvailableTrains,
   formatFoundNotification,
@@ -166,6 +167,56 @@ describe("ticket watcher matching & prechecks", () => {
     );
     expect(second.outcome).toBe("found");
     expect(second.shouldNotify).toBe(false);
+  });
+
+  it("marks tasks expired within 3 minutes before resolved train departure or window end", async () => {
+    const endWindowTask = baseTask({
+      date: "2026-12-10",
+      startTime: "08:00",
+      endTime: "10:00",
+    });
+    expect(
+      evaluatePreDepartureRemoval(endWindowTask, new Date("2026-12-10T09:56:59+08:00")).expired,
+    ).toBe(false);
+    expect(
+      evaluatePreDepartureRemoval(endWindowTask, new Date("2026-12-10T09:57:00+08:00")).expired,
+    ).toBe(true);
+
+    // Same-day watch with specific trainNo resolves exact train departure via timetable
+    const calledUrls: string[] = [];
+    const client = new TraClient({
+      baseUrl: "https://www.trc.com.tw/tra-tip-web/ptr",
+      transport: async (url) => {
+        calledUrls.push(url);
+        if (url.endsWith("/pts133/queryByNomalNew")) {
+          return {
+            status: 0,
+            data: [
+              {
+                trainNo: "123",
+                tripStartDepTime: "2026-12-10 08:00:00",
+                ptrTrainResults: [{ trainNo: "123" }],
+              },
+            ],
+          };
+        }
+        throw new Error(`Unexpected call to ${url}`);
+      },
+    });
+    const trainRes = await executeWatchCheck(
+      client,
+      baseTask({
+        date: "2026-12-10",
+        startTime: "00:00",
+        endTime: "23:59",
+        trainNos: ["123"],
+      }),
+      { now: new Date("2026-12-10T07:57:30+08:00") },
+    );
+    expect(trainRes.outcome).toBe("expired");
+    expect(trainRes.resolvedDepartureAtMs).toBe(Date.parse("2026-12-10T08:00:00+08:00"));
+    expect(calledUrls.some((u) => u.endsWith("/pts133/queryByNomalNew"))).toBe(true);
+    expect(calledUrls.some((u) => u.includes("qryseat"))).toBe(false);
   });
 });
 

@@ -19,6 +19,7 @@ import {
 } from "@/lib/traClient";
 import { STATIONS } from "@/lib/stations";
 import {
+  evaluatePreDepartureRemoval,
   executeWatchCheck,
   formatFoundNotification,
   type WatchTask,
@@ -494,12 +495,43 @@ function consumeSeatsPrefill(): SeatsPrefillDraft | null {
   return draft;
 }
 
+function pruneExpiredLocalTasks(now = new Date()): number {
+  const remaining: WatchTask[] = [];
+  let removedCount = 0;
+  for (const task of watchTasks.value) {
+    if (inFlightIds.has(task.id)) {
+      remaining.push(task);
+      continue;
+    }
+    try {
+      if (evaluatePreDepartureRemoval(task, now).expired) {
+        removedCount += 1;
+        appendWatchLog(
+          task.id,
+          "warning",
+          `發車前 3 分鐘自動移除任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+        );
+        continue;
+      }
+    } catch {
+      // ignore invalid date
+    }
+    remaining.push(task);
+  }
+  if (removedCount > 0) {
+    watchTasks.value = remaining;
+    updateDocumentTitle();
+  }
+  return removedCount;
+}
+
 function ensureTickerRunning() {
   if (tickerStarted || typeof globalThis.setInterval !== "function") {
     return;
   }
   tickerStarted = true;
   globalThis.setInterval(() => {
+    pruneExpiredLocalTasks();
     const current = Date.now();
     nowMs.value = current;
     for (const task of watchTasks.value) {
@@ -552,10 +584,25 @@ async function runWatchCheckNow(taskId: string): Promise<void> {
     transport: settings.demoMock ? createMockTransport() : undefined,
   });
 
+  let removedAsExpired = false;
   try {
     const res = await executeWatchCheck(client, task, {
       skipDateCheck: settings.skipDateCheck,
     });
+    if (typeof res.resolvedDepartureAtMs === "number") {
+      task.resolvedDepartureAtMs = res.resolvedDepartureAtMs;
+    }
+    if (res.outcome === "expired") {
+      removedAsExpired = true;
+      watchTasks.value = watchTasks.value.filter((t) => t.id !== task.id);
+      appendWatchLog(
+        task.id,
+        "warning",
+        `發車前 3 分鐘自動移除任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+      );
+      updateDocumentTitle();
+      return;
+    }
     task.checkCount += 1;
     task.lastCheckedAt = nowTimeClock();
     task.lastRawPayload = res.rawPayload;
@@ -626,7 +673,7 @@ async function runWatchCheckNow(taskId: string): Promise<void> {
     appendWatchLog(task.id, "error", msg);
   } finally {
     inFlightIds.delete(taskId);
-    if (task.enabled) {
+    if (!removedAsExpired && task.enabled) {
       const minSec = sanitizeMinWatchIntervalSec(settings.minWatchIntervalSec);
       const sec = Math.max(minSec, Number(task.intervalSec) || 30);
       task.intervalSec = sec;
@@ -695,6 +742,9 @@ function addWatchTask(
   if (!merged.fromStation || !merged.toStation) {
     throw new Error("請選擇起站與訖站");
   }
+  if (evaluatePreDepartureRemoval(merged, new Date()).expired) {
+    throw new Error("距離發車或監控結束時間已不足 3 分鐘，無法建立盯票任務");
+  }
 
   const task: WatchTask = {
     ...merged,
@@ -732,6 +782,16 @@ function toggleWatchTask(taskId: string) {
     }
     appendWatchLog(task.id, "info", "已暫停盯票");
   } else {
+    if (evaluatePreDepartureRemoval(task, new Date()).expired) {
+      watchTasks.value = watchTasks.value.filter((t) => t.id !== task.id);
+      appendWatchLog(
+        task.id,
+        "warning",
+        `發車前 3 分鐘自動移除任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+      );
+      updateDocumentTitle();
+      return;
+    }
     task.enabled = true;
     task.status = "watching";
     task.notifiedSignature = "";

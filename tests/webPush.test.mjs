@@ -117,12 +117,12 @@ describe("background watcher HTTP server", () => {
     const pushRequests = [];
     const traRequests = [];
 
-    const todayStr = new Intl.DateTimeFormat("en-CA", {
+    const tomorrowStr = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Taipei",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(new Date());
+    }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
 
     const mockFetch = async (url, init) => {
       if (String(url).startsWith("https://push.example/")) {
@@ -151,8 +151,8 @@ describe("background watcher HTTP server", () => {
             data: [
               {
                 trainNo: "123",
-                startTime: `${todayStr} 08:00`,
-                arriveTime: `${todayStr} 12:00`,
+                startTime: `${tomorrowStr} 08:00`,
+                arriveTime: `${tomorrowStr} 12:00`,
                 adultTktPrice: 800,
                 isHaveSeat: true,
                 hasStand: false,
@@ -230,7 +230,7 @@ describe("background watcher HTTP server", () => {
       body: JSON.stringify({
         fromStation: "1000",
         toStation: "4400",
-        date: todayStr,
+        date: tomorrowStr,
         trainNos: ["123"],
       }),
     });
@@ -282,12 +282,12 @@ describe("background watcher HTTP server", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    const todayStr = new Intl.DateTimeFormat("en-CA", {
+    const tomorrowStr = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Taipei",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(new Date());
+    }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
 
     // Create an initial task with 10s interval under default 5s limit
     const initialResp = await fetch(`${base}/api/bg/tasks`, {
@@ -296,7 +296,7 @@ describe("background watcher HTTP server", () => {
       body: JSON.stringify({
         fromStation: "1000",
         toStation: "4400",
-        date: todayStr,
+        date: tomorrowStr,
         intervalSec: 10,
       }),
     });
@@ -335,7 +335,7 @@ describe("background watcher HTTP server", () => {
       body: JSON.stringify({
         fromStation: "1000",
         toStation: "4400",
-        date: todayStr,
+        date: tomorrowStr,
         intervalSec: 15,
       }),
     });
@@ -362,5 +362,135 @@ describe("background watcher HTTP server", () => {
     const clearBody = await clearResp.json();
     expect(clearBody.logs).toHaveLength(1);
     expect(clearBody.logs[0].taskId).toBe("admin");
+  });
+
+  it("removes watch tasks 3 minutes before train departure", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tra-expiry-"));
+    const stateFile = path.join(tmpDir, "watcher-state.json");
+
+    const nowMs = Date.now();
+    const fmt = (ms) => {
+      const parts = {};
+      for (const p of new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Taipei",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(new Date(ms))) {
+        if (p.type !== "literal") parts[p.type] = p.value;
+      }
+      const hh = Number(parts.hour) === 24 ? "00" : parts.hour;
+      return {
+        date: `${parts.year}-${parts.month}-${parts.day}`,
+        hhmm: `${hh}:${parts.minute}`,
+      };
+    };
+
+    const todayInfo = fmt(nowMs);
+    const soonDep = fmt(nowMs + 2 * 60 * 1000); // 2 minutes from now (< 3 min cutoff)
+    const laterDep = fmt(nowMs + 20 * 60 * 1000);
+
+    const mockFetch = async (url) => {
+      if (String(url).endsWith("/commons")) {
+        return new Response(
+          JSON.stringify({
+            status: 0,
+            data: { bookTktMinDays: [0], bookTktMaxDays: [28], nonReservedSeatDates: [] },
+          }),
+          { status: 200 },
+        );
+      }
+      if (String(url).endsWith("/pts133/queryByNomalNew")) {
+        return new Response(
+          JSON.stringify({
+            status: 0,
+            data: [
+              {
+                trainNo: "123",
+                tripStartDepTime: `${soonDep.date} ${soonDep.hhmm}:00`,
+                ptrTrainResults: [{ trainNo: "123" }],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ status: 0, data: [] }), { status: 200 });
+    };
+
+    const instance = createBgWatcherServer({
+      stateFile,
+      disableTicker: true,
+      fetchImpl: mockFetch,
+    });
+    await new Promise((resolve) => instance.server.listen(0, "127.0.0.1", resolve));
+    const addr = instance.server.address();
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    cleanups.push(async () => {
+      await instance.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    // Rejects creating a task whose end window is already within 3 minutes
+    const tooLateResp = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: soonDep.date,
+        startTime: "00:00",
+        endTime: soonDep.hhmm,
+        runImmediately: false,
+      }),
+    });
+    expect(tooLateResp.status).toBe(400);
+
+    // Specific train departing in ~2 min gets resolved from timetable and auto-removed
+    const trainResp = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: soonDep.date,
+        startTime: "00:00",
+        endTime: "23:59",
+        trainNos: ["123"],
+      }),
+    });
+    expect(trainResp.status).toBe(201);
+    const trainJson = await trainResp.json();
+    expect(trainJson.removed).toBe(true);
+
+    // Future task kept while >3 min away, then removed by pruneExpiredTasks within 3 min
+    const keepResp = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: todayInfo.date,
+        startTime: "00:00",
+        endTime: "23:59",
+        resolvedDepartureAtMs: nowMs + 10 * 60 * 1000,
+        runImmediately: false,
+      }),
+    });
+    expect(keepResp.status).toBe(201);
+    expect(instance.state.tasks).toHaveLength(1);
+
+    // Advance simulated clock to 2 min before departure -> pruneExpiredTasks removes it
+    const pruned = instance.pruneExpiredTasks(new Date(nowMs + 8 * 60 * 1000));
+    expect(pruned).toBe(1);
+    expect(instance.state.tasks).toHaveLength(0);
+    expect(instance.state.logs.some((l) => l.text.includes("發車前 3 分鐘自動移除"))).toBe(true);
+
+    // Keep reference to laterDep unused warning free
+    expect(laterDep.hhmm.length).toBe(5);
   });
 });

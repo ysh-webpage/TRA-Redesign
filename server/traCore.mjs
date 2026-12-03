@@ -10,6 +10,96 @@ export const TRA_BASE_URL = "https://www.trc.com.tw/tra-tip-web/ptr";
 export const APP_VERSION = "2.2.6-756";
 export const CODE_SALT = "eeit8910venom";
 export const SUPPORTED_HASH_ALGOS = ["sha256", "md5", "sha1", "sha512"];
+export const PRE_DEPARTURE_REMOVE_MS = 3 * 60 * 1000;
+
+export function parseTaipeiDateTimeMs(dateStr, timeStr = "23:59") {
+  const d = parseDateStr(String(dateStr));
+  const datePart = formatUtcDate(d);
+  const rawTime = String(timeStr || "23:59").trim();
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(rawTime);
+  const hh = m ? pad2(Math.min(23, Math.max(0, Number(m[1])))) : "23";
+  const mm = m ? pad2(Math.min(59, Math.max(0, Number(m[2])))) : "59";
+  const ss = m && m[3] ? pad2(Math.min(59, Math.max(0, Number(m[3])))) : "00";
+  return Date.parse(`${datePart}T${hh}:${mm}:${ss}+08:00`);
+}
+
+export function parseTrainStartTimeMs(rawStartTime, fallbackDate) {
+  const s = String(rawStartTime || "").trim();
+  if (!s) return null;
+  const full = /^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2}(?::\d{2})?)/.exec(s);
+  if (full) {
+    return parseTaipeiDateTimeMs(full[1], full[2]);
+  }
+  const timeOnly = /^(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(s);
+  if (timeOnly && fallbackDate) {
+    return parseTaipeiDateTimeMs(fallbackDate, timeOnly[1]);
+  }
+  return null;
+}
+
+export function extractLatestDepartureMsFromQrySeat(rows, targetTrainNos, fallbackDate) {
+  if (!Array.isArray(rows) || !Array.isArray(targetTrainNos) || targetTrainNos.length === 0) {
+    return null;
+  }
+  const targetSet = new Set(targetTrainNos.map((s) => String(s).trim()).filter(Boolean));
+  if (targetSet.size === 0) return null;
+  let maxMs = null;
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const trn = String(row.trainNo ?? "").trim();
+    if (!targetSet.has(trn)) continue;
+    const ms = parseTrainStartTimeMs(row.startTime, fallbackDate);
+    if (ms !== null && Number.isFinite(ms) && (maxMs === null || ms > maxMs)) {
+      maxMs = ms;
+    }
+  }
+  return maxMs;
+}
+
+export function extractLatestDepartureMsFromTimetable(rows, targetTrainNos, fallbackDate) {
+  if (!Array.isArray(rows) || !Array.isArray(targetTrainNos) || targetTrainNos.length === 0) {
+    return null;
+  }
+  const targetSet = new Set(targetTrainNos.map((s) => String(s).trim()).filter(Boolean));
+  if (targetSet.size === 0) return null;
+  let maxMs = null;
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const ptrs = Array.isArray(row.ptrTrainResults) ? row.ptrTrainResults : [];
+    const trn = String(ptrs[0]?.trainNo ?? row.trainNo ?? "").trim();
+    if (!targetSet.has(trn)) continue;
+    const ms = parseTrainStartTimeMs(row.tripStartDepTime ?? row.startTime, fallbackDate);
+    if (ms !== null && Number.isFinite(ms) && (maxMs === null || ms > maxMs)) {
+      maxMs = ms;
+    }
+  }
+  return maxMs;
+}
+
+export function resolveTaskDeadlineMs(task) {
+  if (
+    typeof task?.resolvedDepartureAtMs === "number" &&
+    Number.isFinite(task.resolvedDepartureAtMs)
+  ) {
+    return task.resolvedDepartureAtMs;
+  }
+  return parseTaipeiDateTimeMs(task.date, task.endTime || "23:59");
+}
+
+export function evaluatePreDepartureRemoval(
+  task,
+  now = new Date(),
+  leadMs = PRE_DEPARTURE_REMOVE_MS,
+) {
+  const departureMs = resolveTaskDeadlineMs(task);
+  const cutoffMs = departureMs - leadMs;
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  return {
+    expired: Number.isFinite(cutoffMs) && nowMs >= cutoffMs,
+    departureMs,
+    cutoffMs,
+  };
+}
 
 const stationsList = JSON.parse(fs.readFileSync(STATIONS_PATH, "utf8"));
 const STATION_BY_CODE = new Map(stationsList.map((s) => [s.code, s]));
@@ -337,6 +427,71 @@ export function mockTraResponse(endpointPath, payload) {
 
 export async function executeServerWatchCheck(task, config = {}, now = new Date()) {
   parseDateStr(task.date);
+  const trainNos = Array.isArray(task.trainNos) ? task.trainNos.map(String).filter(Boolean) : [];
+  let resolvedDepartureAtMs =
+    typeof task.resolvedDepartureAtMs === "number" && Number.isFinite(task.resolvedDepartureAtMs)
+      ? task.resolvedDepartureAtMs
+      : null;
+
+  if (
+    trainNos.length > 0 &&
+    resolvedDepartureAtMs === null &&
+    task.date === todayTaipeiDate(now) &&
+    !config.skipTimetableLookup
+  ) {
+    try {
+      const timetableResp = await traPost(
+        "pts133/queryByNomalNew",
+        {
+          tripStartStaCode: task.fromStation,
+          tripEndStaCode: task.toStation,
+          trnDate: `${task.date} 00:00:00`,
+          queryType: "0",
+          trainType: 0,
+          qryStrategy: "DIRECT_ONLY",
+          tripStartTimeBegin: `${task.date} 00:00:00`,
+          tripStartTimeEnd: `${task.date} 23:59:59`,
+          tripEndTimeBegin: `${task.date} 00:00:00`,
+          tripEndTimeEnd: `${task.date} 23:59:59`,
+          isQryTrnRealTimeInfo: "Y",
+          transWaitTimeMinByMinute: "1",
+          transWaitTimeMaxByMinute: "50",
+          transferSta: "",
+          trnDiscountFilters: [],
+        },
+        config,
+      );
+      const foundDepMs = extractLatestDepartureMsFromTimetable(
+        timetableResp?.data,
+        trainNos,
+        task.date,
+      );
+      if (foundDepMs !== null) {
+        resolvedDepartureAtMs = foundDepMs;
+        task.resolvedDepartureAtMs = foundDepMs;
+      }
+    } catch {
+      // Non-fatal: continue with seat query and fallback endTime deadline
+    }
+  }
+
+  const preCheck = evaluatePreDepartureRemoval(
+    { ...task, resolvedDepartureAtMs },
+    now,
+  );
+  if (preCheck.expired) {
+    return {
+      outcome: "expired",
+      matched: [],
+      signature: "",
+      shouldNotify: false,
+      saleCheck: null,
+      resolvedDepartureAtMs,
+      departureMs: preCheck.departureMs,
+      message: "距離發車已不足 3 分鐘，已自動移除此盯票任務",
+    };
+  }
+
   let saleCheck = null;
 
   if (!config.skipDateCheck) {
@@ -351,6 +506,7 @@ export async function executeServerWatchCheck(task, config = {}, now = new Date(
           signature: "",
           shouldNotify: false,
           saleCheck,
+          resolvedDepartureAtMs,
           message: `待命中（尚未開賣，預計 ${saleCheck.openSaleDate} 開放）`,
         };
       }
@@ -360,12 +516,12 @@ export async function executeServerWatchCheck(task, config = {}, now = new Date(
         signature: "",
         shouldNotify: false,
         saleCheck,
+        resolvedDepartureAtMs,
         message: saleCheck.reason,
       };
     }
   }
 
-  const trainNos = Array.isArray(task.trainNos) ? task.trainNos.map(String).filter(Boolean) : [];
   const useTrainNo = trainNos.length > 0;
   const startTime = task.startTime || "00:00";
   const endTime = task.endTime || "23:59";
@@ -401,6 +557,27 @@ export async function executeServerWatchCheck(task, config = {}, now = new Date(
   }
 
   const rawResp = await traPost(endpoint, [item], config);
+  if (useTrainNo && resolvedDepartureAtMs === null) {
+    const depMs = extractLatestDepartureMsFromQrySeat(rawResp?.data, trainNos, task.date);
+    if (depMs !== null) {
+      resolvedDepartureAtMs = depMs;
+      task.resolvedDepartureAtMs = depMs;
+      const postCheck = evaluatePreDepartureRemoval({ ...task, resolvedDepartureAtMs }, now);
+      if (postCheck.expired) {
+        return {
+          outcome: "expired",
+          matched: [],
+          signature: "",
+          shouldNotify: false,
+          saleCheck,
+          resolvedDepartureAtMs,
+          departureMs: postCheck.departureMs,
+          message: "距離發車已不足 3 分鐘，已自動移除此盯票任務",
+        };
+      }
+    }
+  }
+
   const matched = findAvailableTrains(rawResp, {
     trainNos,
     allowStand: task.allowStand,
@@ -415,6 +592,7 @@ export async function executeServerWatchCheck(task, config = {}, now = new Date(
       signature: "",
       shouldNotify: false,
       saleCheck,
+      resolvedDepartureAtMs,
       message: "目前尚無符合條件之餘票，後台繼續監控中",
     };
   }
@@ -426,6 +604,7 @@ export async function executeServerWatchCheck(task, config = {}, now = new Date(
     signature,
     shouldNotify,
     saleCheck,
+    resolvedDepartureAtMs,
     message: `發現 ${matched.length} 班可購車次（${matched.map((m) => m.trainNo).join(", ")}）`,
   };
 }
