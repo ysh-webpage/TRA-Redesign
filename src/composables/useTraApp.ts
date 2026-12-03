@@ -235,8 +235,8 @@ function createMockTransport(): TransportFn {
             {
               trainNo: "123",
               trnClassCode: 3,
-              trainStartStaCode: body.tripStartStaCode ?? "1000",
-              trainEndStaCode: body.tripEndStaCode ?? "4400",
+              trainStartStaCode: body.tripStartStaCode ?? "3360",
+              trainEndStaCode: body.tripEndStaCode ?? "4220",
               tktPrice: 843,
               ptrDrivingInfo: { lateMins: 0 },
               discountInfoMap: {
@@ -259,8 +259,8 @@ function createMockTransport(): TransportFn {
             {
               trainNo: "125",
               trnClassCode: 11,
-              trainStartStaCode: body.tripStartStaCode ?? "1000",
-              trainEndStaCode: body.tripEndStaCode ?? "4400",
+              trainStartStaCode: body.tripStartStaCode ?? "3360",
+              trainEndStaCode: body.tripEndStaCode ?? "4220",
               tktPrice: 843,
               ptrDrivingInfo: { lateMins: 2 },
               discountInfoMap: {
@@ -282,8 +282,8 @@ function createMockTransport(): TransportFn {
             {
               trainNo: "1138",
               trnClassCode: 6,
-              trainStartStaCode: body.tripStartStaCode ?? "1000",
-              trainEndStaCode: body.tripEndStaCode ?? "4400",
+              trainStartStaCode: body.tripStartStaCode ?? "3360",
+              trainEndStaCode: body.tripEndStaCode ?? "4220",
               tktPrice: 542,
               ptrDrivingInfo: { lateMins: 0 },
               discountInfoMap: {},
@@ -310,8 +310,8 @@ function createMockTransport(): TransportFn {
         message: "OK (Mock)",
         data: nos.map((no) => ({
           trainNo: no,
-          trainStartStaCode: "1000",
-          trainEndStaCode: "4400",
+          trainStartStaCode: "3360",
+          trainEndStaCode: "4220",
           trainStatus: "準點行駛",
           tktPrice: 843,
           ptrDrivingInfo: { lateMins: 0 },

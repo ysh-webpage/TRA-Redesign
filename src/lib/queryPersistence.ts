@@ -80,8 +80,8 @@ export function createDefaultQueryState(now = new Date()): PersistedQueryState {
   const today = todayTaipeiDate(now);
   return {
     sharedQuery: {
-      fromStation: "1000",
-      toStation: "4400",
+      fromStation: "3360",
+      toStation: "4220",
       date: today,
     },
     timetable: {
@@ -105,8 +105,8 @@ export function createDefaultQueryState(now = new Date()): PersistedQueryState {
       orderEarlyBird: false,
     },
     watcher: {
-      fromStation: "1000",
-      toStation: "4400",
+      fromStation: "3360",
+      toStation: "4220",
       date: today,
       startTime: "00:00",
       endTime: "23:59",
