@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, toRefs } from "vue";
 import PayloadInspector from "@/components/PayloadInspector.vue";
 import { useTraApp } from "@/composables/useTraApp";
 import { extractDiscountMapTags, type FormattedDiscountTag } from "@/lib/discounts";
 import { getStationName } from "@/lib/stations";
 import type { SaleDateCheckResult } from "@/lib/traClient";
 
-const { sharedQuery, createClient, ensureBookableDate } = useTraApp();
+const { sharedQuery, trainDraft, createClient, ensureBookableDate } = useTraApp();
 
-const trainNos = ref<string[]>(["123"]);
+const { trainNos } = toRefs(trainDraft);
 const loading = ref(false);
 const errorMsg = ref("");
 const checkResult = ref<SaleDateCheckResult | null>(null);

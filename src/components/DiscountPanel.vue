@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, toRefs } from "vue";
 import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
 import { getStationName } from "@/lib/stations";
 import { formatDiscountZh, type SaleDateCheckResult } from "@/lib/traClient";
 
-const { sharedQuery, swapStations, createClient, ensureBookableDate } = useTraApp();
+const { sharedQuery, discountDraft, swapStations, createClient, ensureBookableDate } = useTraApp();
 
-const trainNo = ref("123");
-const mile = ref(400);
-const seatKindCode = ref(0);
+const { trainNo, mile, seatKindCode } = toRefs(discountDraft);
 
 const loading = ref(false);
 const errorMsg = ref("");

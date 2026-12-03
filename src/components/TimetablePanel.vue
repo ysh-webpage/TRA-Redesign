@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, toRefs } from "vue";
 import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
@@ -7,18 +7,20 @@ import { extractDiscountMapTags, type FormattedDiscountTag } from "@/lib/discoun
 import { extractReservedSeatTargets, type ReservedSeatTarget } from "@/lib/seats";
 import type { SaleDateCheckResult } from "@/lib/traClient";
 
-const { sharedQuery, swapStations, createClient, ensureBookableDate, prefillSeatsFromTimetable } =
-  useTraApp();
+const {
+  sharedQuery,
+  timetableDraft,
+  swapStations,
+  createClient,
+  ensureBookableDate,
+  prefillSeatsFromTimetable,
+} = useTraApp();
 
 const emit = defineEmits<{
   (e: "open-seats"): void;
 }>();
 
-const startTime = ref("00:00");
-const endTime = ref("23:59");
-const dateType = ref(0);
-const trainType = ref(0);
-const strategy = ref<"DIRECT_ONLY" | "ALL" | "TRANSFER_ONLY">("DIRECT_ONLY");
+const { startTime, endTime, dateType, trainType, strategy } = toRefs(timetableDraft);
 
 const loading = ref(false);
 const errorMsg = ref("");

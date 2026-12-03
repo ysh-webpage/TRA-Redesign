@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, toRefs, watch } from "vue";
 import PayloadInspector from "@/components/PayloadInspector.vue";
 import StationSelect from "@/components/StationSelect.vue";
 import { useTraApp } from "@/composables/useTraApp";
@@ -9,6 +9,7 @@ import type { SaleDateCheckResult } from "@/lib/traClient";
 
 const {
   sharedQuery,
+  seatsDraft,
   swapStations,
   createClient,
   ensureBookableDate,
@@ -21,17 +22,19 @@ const emit = defineEmits<{
   (e: "open-watcher"): void;
 }>();
 
-const startTime = ref("00:00");
-const endTime = ref("23:59");
-const trainNosInput = ref("");
-const ticketCount = ref(1);
-const bicycleCount = ref(0);
-const parentChildCount = ref(0);
-const wheelchairCount = ref(0);
-const trainType = ref<"NORMAL" | "BUSINESS_CAR" | "BICYCLE_TRAIN">("NORMAL");
-const favSeat = ref<"NONE" | "TABLE" | "AISLE" | "WINDOW">("NONE");
-const nonReservedSeat = ref(false);
-const orderEarlyBird = ref(false);
+const {
+  startTime,
+  endTime,
+  trainNosInput,
+  ticketCount,
+  bicycleCount,
+  parentChildCount,
+  wheelchairCount,
+  trainType,
+  favSeat,
+  nonReservedSeat,
+  orderEarlyBird,
+} = toRefs(seatsDraft);
 const customerId = ref("");
 
 const loading = ref(false);

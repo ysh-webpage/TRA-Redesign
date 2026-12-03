@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import type { HashAlgo } from "@/lib/crypto";
 import {
   getNotificationPermission,
@@ -7,6 +7,10 @@ import {
   sendBrowserNotification,
   type BrowserNotificationPermission,
 } from "@/lib/notifications";
+import {
+  loadPersistedQueryState,
+  savePersistedQueryState,
+} from "@/lib/queryPersistence";
 import {
   PROXY_BASE_URL,
   TraClient,
@@ -71,10 +75,26 @@ function sanitizeMinWatchIntervalSec(val: unknown): number {
   return Math.min(3600, n);
 }
 
+const persistedQueries = loadPersistedQueryState();
+
 const sharedQuery = reactive({
-  fromStation: "1000",
-  toStation: "4400",
-  date: todayTaipeiDate(),
+  ...persistedQueries.sharedQuery,
+});
+
+const timetableDraft = reactive({
+  ...persistedQueries.timetable,
+});
+
+const seatsDraft = reactive({
+  ...persistedQueries.seats,
+});
+
+const trainDraft = reactive({
+  trainNos: [...persistedQueries.train.trainNos],
+});
+
+const discountDraft = reactive({
+  ...persistedQueries.discount,
 });
 
 const latestSaleWindow = ref<SaleWindow | null>(null);
@@ -352,6 +372,10 @@ export function useTraApp() {
   return {
     settings,
     sharedQuery,
+    timetableDraft,
+    seatsDraft,
+    trainDraft,
+    discountDraft,
     latestSaleWindow,
     latestSaleCheck,
     createClient,
@@ -398,22 +422,29 @@ const bannerAlert = reactive({
 });
 
 const watchDraft = reactive<WatchTaskConfig>({
-  fromStation: "1000",
-  toStation: "4400",
-  date: todayTaipeiDate(),
-  startTime: "00:00",
-  endTime: "23:59",
-  trainNos: [],
-  ticketCount: 1,
-  bicycleCount: 0,
-  trainType: "NORMAL",
-  favSeat: "NONE",
-  allowStand: false,
-  requireCollegeStudent: false,
-  intervalSec: 30,
-  stopOnFound: true,
-  waitUntilOnSale: false,
+  ...persistedQueries.watcher,
+  trainNos: [...persistedQueries.watcher.trainNos],
 });
+
+watch(
+  [sharedQuery, timetableDraft, seatsDraft, watchDraft, trainDraft, discountDraft],
+  () => {
+    savePersistedQueryState({
+      sharedQuery: { ...sharedQuery },
+      timetable: { ...timetableDraft },
+      seats: { ...seatsDraft },
+      watcher: {
+        ...watchDraft,
+        trainNos: [...watchDraft.trainNos],
+      },
+      train: {
+        trainNos: [...trainDraft.trainNos],
+      },
+      discount: { ...discountDraft },
+    });
+  },
+  { deep: true },
+);
 
 export interface SeatsPrefillDraft {
   fromStation: string;

@@ -114,6 +114,16 @@ watch(
   { deep: true },
 );
 
+watch(trainNosInput, (val) => {
+  const parsed = val
+    .split(/[\s,、]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parsed.join(" ") !== watchDraft.trainNos.join(" ")) {
+    watchDraft.trainNos = parsed;
+  }
+});
+
 const trainTypeItems = [
   { title: "一般車廂 (NORMAL)", value: "NORMAL" },
   { title: "商務車廂 / 騰雲座艙 (BUSINESS_CAR)", value: "BUSINESS_CAR" },
