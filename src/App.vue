@@ -72,6 +72,17 @@ function openAdminRoute() {
   isAdminRoute.value = true;
 }
 
+function goHome() {
+  exitAdminRoute();
+  activeTab.value = "timetable";
+  settingsDrawer.value = false;
+  pwaDialog.value = false;
+  loginDialog.value = false;
+  if (typeof window !== "undefined") {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
 const serviceBlockedByLogin = computed(
   () =>
     !isAdminRoute.value &&
@@ -101,13 +112,18 @@ function toggleTheme() {
   <v-app>
     <v-app-bar color="primary" elevation="2">
       <v-app-bar-title class="font-weight-bold">
-        <div class="d-flex align-center ga-2">
+        <a
+          href="/"
+          class="d-inline-flex align-center ga-2 text-decoration-none text-white"
+          title="回到首頁"
+          @click.prevent="goHome"
+        >
           <v-icon>mdi-train-car</v-icon>
           <span>TRA Redesign</span>
           <v-chip size="x-small" color="white" variant="outlined" class="d-none d-sm-inline-flex">
             Vuetify 3 · e訂通復刻版
           </v-chip>
-        </div>
+        </a>
       </v-app-bar-title>
 
       <template #append>
