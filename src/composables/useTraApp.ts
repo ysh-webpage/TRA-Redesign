@@ -45,6 +45,7 @@ export interface TraAppSettings {
   dryRun: boolean;
   skipDateCheck: boolean;
   demoMock: boolean;
+  minWatchIntervalSec: number;
 }
 
 const settings = reactive<TraAppSettings>({
@@ -60,7 +61,14 @@ const settings = reactive<TraAppSettings>({
   dryRun: false,
   skipDateCheck: false,
   demoMock: false,
+  minWatchIntervalSec: 5,
 });
+
+function sanitizeMinWatchIntervalSec(val: unknown): number {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 1) return 5;
+  return Math.min(3600, n);
+}
 
 const sharedQuery = reactive({
   fromStation: "1000",
@@ -347,6 +355,8 @@ export function useTraApp() {
     sendTestNotification,
     clearFoundBadge,
     clearWatchLogs,
+    setMinWatchIntervalSec,
+    appendWatchLog,
   };
 }
 
@@ -617,16 +627,52 @@ async function runWatchCheckNow(taskId: string): Promise<void> {
   } finally {
     inFlightIds.delete(taskId);
     if (task.enabled) {
-      const sec = Math.max(5, Number(task.intervalSec) || 30);
+      const minSec = sanitizeMinWatchIntervalSec(settings.minWatchIntervalSec);
+      const sec = Math.max(minSec, Number(task.intervalSec) || 30);
+      task.intervalSec = sec;
       task.nextCheckAtMs = Date.now() + sec * 1000;
     }
   }
+}
+
+function setMinWatchIntervalSec(newMin: number): { minSec: number; adjustedCount: number } {
+  const parsed = Math.floor(Number(newMin));
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 3600) {
+    throw new Error("最短盯票秒數須介於 1 至 3600 秒之間");
+  }
+  settings.minWatchIntervalSec = parsed;
+  if (watchDraft.intervalSec < parsed) {
+    watchDraft.intervalSec = parsed;
+  }
+  let adjustedCount = 0;
+  const now = Date.now();
+  for (const task of watchTasks.value) {
+    if (task.intervalSec < parsed) {
+      task.intervalSec = parsed;
+      adjustedCount += 1;
+      if (task.enabled && task.nextCheckAtMs !== null) {
+        task.nextCheckAtMs = Math.max(task.nextCheckAtMs, now + parsed * 1000);
+      }
+    }
+  }
+  appendWatchLog(
+    "admin",
+    "warning",
+    `管理員調整最短盯票秒數為 ${parsed} 秒${adjustedCount > 0 ? `（已調整 ${adjustedCount} 個分頁任務）` : ""}`,
+  );
+  return { minSec: parsed, adjustedCount };
 }
 
 function addWatchTask(
   config: Partial<WatchTaskConfig> = {},
   runImmediately = true,
 ): WatchTask {
+  const minSec = sanitizeMinWatchIntervalSec(settings.minWatchIntervalSec);
+  const rawInterval = config.intervalSec ?? watchDraft.intervalSec;
+  const parsedInterval = Math.floor(Number(rawInterval));
+  if (rawInterval !== undefined && (!Number.isFinite(parsedInterval) || parsedInterval < minSec)) {
+    throw new Error(`檢查間隔不可小於管理員設定的最短限制 (${minSec} 秒)`);
+  }
   const merged: WatchTaskConfig = {
     fromStation: config.fromStation ?? watchDraft.fromStation,
     toStation: config.toStation ?? watchDraft.toStation,
@@ -640,7 +686,7 @@ function addWatchTask(
     favSeat: config.favSeat ?? watchDraft.favSeat,
     allowStand: config.allowStand ?? watchDraft.allowStand,
     requireCollegeStudent: config.requireCollegeStudent ?? watchDraft.requireCollegeStudent,
-    intervalSec: Math.max(5, Number(config.intervalSec ?? watchDraft.intervalSec) || 30),
+    intervalSec: Math.min(3600, Math.max(minSec, Number.isFinite(parsedInterval) ? parsedInterval : Math.max(30, minSec))),
     stopOnFound: config.stopOnFound ?? watchDraft.stopOnFound,
     waitUntilOnSale: config.waitUntilOnSale ?? watchDraft.waitUntilOnSale,
   };
@@ -689,7 +735,9 @@ function toggleWatchTask(taskId: string) {
     task.enabled = true;
     task.status = "watching";
     task.notifiedSignature = "";
-    task.nextCheckAtMs = Date.now() + Math.max(5, task.intervalSec) * 1000;
+    const minSec = sanitizeMinWatchIntervalSec(settings.minWatchIntervalSec);
+    task.intervalSec = Math.max(minSec, Number(task.intervalSec) || 30);
+    task.nextCheckAtMs = Date.now() + task.intervalSec * 1000;
     ensureTickerRunning();
     appendWatchLog(task.id, "info", "已恢復盯票");
     void runWatchCheckNow(task.id);

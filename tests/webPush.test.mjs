@@ -249,4 +249,118 @@ describe("background watcher HTTP server", () => {
     expect(pushedJson.body).toContain("車次 123");
     expect(pushedJson.body).toContain("大學生75折");
   });
+
+  it("supports admin overview, minimum interval enforcement, existing task overview, and logs", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tra-admin-"));
+    const stateFile = path.join(tmpDir, "watcher-state.json");
+
+    const mockFetch = async (url) => {
+      if (String(url).endsWith("/commons")) {
+        return new Response(
+          JSON.stringify({
+            status: 0,
+            data: { bookTktMinDays: [0], bookTktMaxDays: [28], nonReservedSeatDates: [] },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ status: 0, data: [] }), { status: 200 });
+    };
+
+    const instance = createBgWatcherServer({
+      stateFile,
+      disableTicker: true,
+      adminPassword: "secret-admin-password",
+      fetchImpl: mockFetch,
+    });
+    await new Promise((resolve) => instance.server.listen(0, "127.0.0.1", resolve));
+    const addr = instance.server.address();
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    cleanups.push(async () => {
+      await instance.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    // Create an initial task with 10s interval under default 5s limit
+    const initialResp = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: todayStr,
+        intervalSec: 10,
+      }),
+    });
+    expect(initialResp.status).toBe(201);
+
+    // Admin overview rejects missing/wrong password and succeeds with valid password
+    const unauthResp = await fetch(`${base}/api/admin/overview`);
+    expect(unauthResp.status).toBe(401);
+
+    const loginResp = await fetch(`${base}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "secret-admin-password" }),
+    });
+    expect(loginResp.status).toBe(200);
+
+    // Raise minimum interval to 25s -> clamps existing 10s task to 25s
+    const configResp = await fetch(`${base}/api/admin/config`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-password": "secret-admin-password",
+      },
+      body: JSON.stringify({ minWatchIntervalSec: 25 }),
+    });
+    expect(configResp.status).toBe(200);
+    const configBody = await configResp.json();
+    expect(configBody.minWatchIntervalSec).toBe(25);
+    expect(configBody.adjustedTasks).toBe(1);
+    expect(configBody.tasks[0].intervalSec).toBe(25);
+
+    // Creating a new task with 15s (< 25s) must be rejected with 400
+    const rejectedResp = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: todayStr,
+        intervalSec: 15,
+      }),
+    });
+    expect(rejectedResp.status).toBe(400);
+    const rejectedJson = await rejectedResp.json();
+    expect(rejectedJson.minWatchIntervalSec).toBe(25);
+
+    // Overview returns current tasks, updated minWatchIntervalSec, and audit logs
+    const overviewResp = await fetch(`${base}/api/admin/overview`, {
+      headers: { "x-admin-password": "secret-admin-password" },
+    });
+    expect(overviewResp.status).toBe(200);
+    const overview = await overviewResp.json();
+    expect(overview.minWatchIntervalSec).toBe(25);
+    expect(overview.tasks).toHaveLength(1);
+    expect(overview.logs.some((l) => l.text.includes("25 秒"))).toBe(true);
+
+    // Clear logs records a single cleared audit entry
+    const clearResp = await fetch(`${base}/api/admin/logs/clear`, {
+      method: "POST",
+      headers: { "x-admin-password": "secret-admin-password" },
+    });
+    expect(clearResp.status).toBe(200);
+    const clearBody = await clearResp.json();
+    expect(clearBody.logs).toHaveLength(1);
+    expect(clearBody.logs[0].taskId).toBe("admin");
+  });
 });

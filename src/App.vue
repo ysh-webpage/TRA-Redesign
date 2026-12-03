@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useTheme } from "vuetify";
+import AdminPanel from "@/components/AdminPanel.vue";
 import DiscountPanel from "@/components/DiscountPanel.vue";
 import PwaInstallDialog from "@/components/PwaInstallDialog.vue";
 import SaleDatesPanel from "@/components/SaleDatesPanel.vue";
@@ -26,7 +27,7 @@ const {
 } = useTraApp();
 
 const activeTab = ref<
-  "timetable" | "seats" | "watcher" | "train" | "discount" | "sale-dates" | "stations"
+  "timetable" | "seats" | "watcher" | "train" | "discount" | "sale-dates" | "stations" | "admin"
 >("timetable");
 const settingsDrawer = ref(false);
 const pwaDialog = ref(false);
@@ -125,6 +126,7 @@ function toggleTheme() {
           <v-tab value="discount" prepend-icon="mdi-percent-box">大學生折數</v-tab>
           <v-tab value="sale-dates" prepend-icon="mdi-calendar-range">售票日期</v-tab>
           <v-tab value="stations" prepend-icon="mdi-map-marker-multiple">車站代碼</v-tab>
+          <v-tab value="admin" prepend-icon="mdi-shield-account">管理員後台</v-tab>
         </v-tabs>
       </template>
     </v-app-bar>
@@ -250,6 +252,9 @@ function toggleTheme() {
           </v-window-item>
           <v-window-item value="stations">
             <StationsPanel @navigate-query="activeTab = 'timetable'" />
+          </v-window-item>
+          <v-window-item value="admin">
+            <AdminPanel />
           </v-window-item>
         </v-window>
       </v-container>

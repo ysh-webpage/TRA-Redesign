@@ -8,6 +8,39 @@ export interface BgHealth {
   subscriptionCount: number;
   uptimeSec: number;
   demoMock: boolean;
+  minWatchIntervalSec?: number;
+}
+
+export interface AdminSubscriptionSummary {
+  index: number;
+  endpointHost: string;
+}
+
+export interface AdminOverviewResponse {
+  ok: boolean;
+  authRequired: boolean;
+  authenticated: boolean;
+  minWatchIntervalSec: number;
+  health: BgHealth;
+  settings: {
+    minWatchIntervalSec: number;
+    demoMock: boolean;
+    skipDateCheck: boolean;
+    webhookUrl: string;
+    hashAlgo: string;
+    lang: string;
+  };
+  tasks: WatchTask[];
+  logs: WatchLogEntry[];
+  subscriptions: AdminSubscriptionSummary[];
+}
+
+export interface AdminConfigUpdateResponse {
+  ok: boolean;
+  minWatchIntervalSec: number;
+  adjustedTasks: number;
+  tasks: WatchTask[];
+  logs: WatchLogEntry[];
 }
 
 export interface BgTasksResponse {
@@ -105,5 +138,46 @@ export function checkBgTaskNow(id: string): Promise<{ task: WatchTask; logs: Wat
 export function deleteBgTask(id: string): Promise<{ ok: boolean }> {
   return bgJson(`/api/bg/tasks/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+}
+
+function adminHeaders(adminPassword?: string): Record<string, string> {
+  const pw = (adminPassword ?? "").trim();
+  return pw ? { "x-admin-password": pw } : {};
+}
+
+export function verifyAdminLogin(
+  password: string,
+): Promise<{ ok: boolean; authRequired: boolean; authenticated: boolean }> {
+  return bgJson("/api/admin/login", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+}
+
+export function getAdminOverview(adminPassword?: string): Promise<AdminOverviewResponse> {
+  return bgJson<AdminOverviewResponse>("/api/admin/overview", {
+    headers: adminHeaders(adminPassword),
+  });
+}
+
+export function updateAdminConfig(
+  payload: { minWatchIntervalSec: number },
+  adminPassword?: string,
+): Promise<AdminConfigUpdateResponse> {
+  return bgJson<AdminConfigUpdateResponse>("/api/admin/config", {
+    method: "POST",
+    headers: adminHeaders(adminPassword),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function clearAdminLogs(
+  adminPassword?: string,
+): Promise<{ ok: boolean; logs: WatchLogEntry[] }> {
+  return bgJson("/api/admin/logs/clear", {
+    method: "POST",
+    headers: adminHeaders(adminPassword),
+    body: JSON.stringify({}),
   });
 }

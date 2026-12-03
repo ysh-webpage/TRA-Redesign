@@ -123,6 +123,10 @@ const combinedTasks = computed(() => [
   ...watchTasks.value.map((t) => ({ task: t, isBg: false })),
 ]);
 
+const minWatchIntervalSec = computed(() =>
+  Math.max(1, Number(bgHealth.value?.minWatchIntervalSec ?? settings.minWatchIntervalSec ?? 5) || 5),
+);
+
 const combinedLogs = computed(() => {
   const merged = [
     ...bgLogs.value.map((l) => ({ ...l, source: "後台" })),
@@ -137,6 +141,12 @@ async function refreshBgStatus() {
     const health = await getBgHealth();
     bgOnline.value = Boolean(health.ok);
     bgHealth.value = health;
+    if (typeof health.minWatchIntervalSec === "number" && health.minWatchIntervalSec >= 1) {
+      settings.minWatchIntervalSec = health.minWatchIntervalSec;
+      if (watchDraft.intervalSec < health.minWatchIntervalSec) {
+        watchDraft.intervalSec = health.minWatchIntervalSec;
+      }
+    }
     const [tasksResp, settingsResp, existingSub] = await Promise.all([
       listBgTasks(),
       getBgSettings(),
@@ -290,12 +300,17 @@ function handleTestNotify() {
 async function handleStartWatch() {
   formError.value = "";
   try {
+    const requestedInterval = Math.floor(Number(watchDraft.intervalSec));
+    if (!Number.isFinite(requestedInterval) || requestedInterval < minWatchIntervalSec.value) {
+      throw new Error(`檢查間隔不可小於管理員設定的最短限制 (${minWatchIntervalSec.value} 秒)`);
+    }
     const trainNos = trainNosInput.value
       .split(/[\s,、]+/)
       .map((s) => s.trim())
       .filter(Boolean);
     const cfg = {
       ...watchDraft,
+      intervalSec: requestedInterval,
       trainNos,
     };
 
@@ -580,7 +595,15 @@ function countdownText(task: WatchTask): string {
           <v-text-field v-model.number="watchDraft.ticketCount" type="number" min="1" max="6" label="需要張數" />
         </v-col>
         <v-col cols="6" sm="3" md="2">
-          <v-text-field v-model.number="watchDraft.intervalSec" type="number" min="5" max="3600" label="檢查間隔(秒)" />
+          <v-text-field
+            v-model.number="watchDraft.intervalSec"
+            type="number"
+            :min="minWatchIntervalSec"
+            max="3600"
+            label="檢查間隔(秒)"
+            :hint="`系統最短限制 ${minWatchIntervalSec} 秒`"
+            persistent-hint
+          />
         </v-col>
         <v-col cols="6" sm="3" md="2">
           <v-select v-model="watchDraft.trainType" :items="trainTypeItems" label="車廂類型" />

@@ -55,27 +55,36 @@ function nowClock() {
   });
 }
 
+function sanitizeMinIntervalSec(val, fallback = 5) {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(3600, n);
+}
+
 function loadOrCreateState(stateFile) {
   fs.mkdirSync(path.dirname(stateFile), { recursive: true });
   if (fs.existsSync(stateFile)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+      const settings = {
+        hashAlgo: "sha256",
+        token: "",
+        recaptchaToken: "",
+        deviceId: crypto.randomUUID(),
+        lang: "zh-TW",
+        skipDateCheck: false,
+        demoMock: false,
+        webhookUrl: "",
+        minWatchIntervalSec: 5,
+        ...(parsed.settings || {}),
+      };
+      settings.minWatchIntervalSec = sanitizeMinIntervalSec(settings.minWatchIntervalSec, 5);
       return {
         vapidKeys: parsed.vapidKeys?.publicKey ? parsed.vapidKeys : generateVapidKeys(),
         subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
         tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
         logs: Array.isArray(parsed.logs) ? parsed.logs : [],
-        settings: {
-          hashAlgo: "sha256",
-          token: "",
-          recaptchaToken: "",
-          deviceId: crypto.randomUUID(),
-          lang: "zh-TW",
-          skipDateCheck: false,
-          demoMock: false,
-          webhookUrl: "",
-          ...(parsed.settings || {}),
-        },
+        settings,
       };
     } catch {
       // Fall through to clean state if corrupted
@@ -95,6 +104,7 @@ function loadOrCreateState(stateFile) {
       skipDateCheck: false,
       demoMock: false,
       webhookUrl: "",
+      minWatchIntervalSec: 5,
     },
   };
   fs.writeFileSync(stateFile, JSON.stringify(initial, null, 2), "utf8");
@@ -107,10 +117,45 @@ export function createBgWatcherServer(options = {}) {
   const publicDir = options.publicDir || path.join(PROJECT_ROOT, "public");
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const pushSubject = options.subject || "mailto:admin@tra-redesign.local";
+  const adminPassword = String(options.adminPassword ?? process.env.ADMIN_PASSWORD ?? "");
   const startedAt = Date.now();
 
   const state = loadOrCreateState(stateFile);
   const inFlight = new Set();
+
+  function getMinWatchIntervalSec() {
+    return sanitizeMinIntervalSec(state.settings.minWatchIntervalSec, 5);
+  }
+
+  function clampIntervalSec(raw) {
+    const minSec = getMinWatchIntervalSec();
+    const parsed = Math.floor(Number(raw));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      return Math.max(30, minSec);
+    }
+    return Math.min(3600, Math.max(minSec, parsed));
+  }
+
+  function isAdminAuthorized(req) {
+    if (!adminPassword) return true;
+    const headerPw = String(req.headers["x-admin-password"] || "");
+    const authHeader = String(req.headers.authorization || "");
+    const bearerPw = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+    const candidate = headerPw || bearerPw;
+    if (!candidate) return false;
+    const expectedBuf = Buffer.from(adminPassword, "utf8");
+    const candidateBuf = Buffer.from(candidate, "utf8");
+    if (expectedBuf.length !== candidateBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, candidateBuf);
+  }
+
+  function safeEndpointHost(endpoint) {
+    try {
+      return new URL(String(endpoint)).host;
+    } catch {
+      return "unknown";
+    }
+  }
 
   function saveState() {
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), "utf8");
@@ -124,8 +169,8 @@ export function createBgWatcherServer(options = {}) {
       level,
       text,
     });
-    if (state.logs.length > 80) {
-      state.logs.length = 80;
+    if (state.logs.length > 200) {
+      state.logs.length = 200;
     }
   }
 
@@ -252,7 +297,8 @@ export function createBgWatcherServer(options = {}) {
     } finally {
       inFlight.delete(taskId);
       if (task.enabled) {
-        const sec = Math.max(5, Number(task.intervalSec) || 30);
+        const sec = clampIntervalSec(task.intervalSec);
+        task.intervalSec = sec;
         task.nextCheckAtMs = Date.now() + sec * 1000;
       }
       saveState();
@@ -355,6 +401,7 @@ export function createBgWatcherServer(options = {}) {
           subscriptionCount: state.subscriptions.length,
           uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
           demoMock: Boolean(state.settings.demoMock),
+          minWatchIntervalSec: getMinWatchIntervalSec(),
         });
         return;
       }
@@ -408,12 +455,128 @@ export function createBgWatcherServer(options = {}) {
 
       if (pathname === "/api/bg/settings" && method === "POST") {
         const incoming = await readJsonBody(req);
+        const { minWatchIntervalSec: _ignoredAdminMin, ...safeIncoming } = incoming || {};
         state.settings = {
           ...state.settings,
-          ...incoming,
+          ...safeIncoming,
         };
         saveState();
         sendJson(res, 200, { ok: true, settings: state.settings });
+        return;
+      }
+
+      if (pathname === "/api/admin/login" && method === "POST") {
+        const body = await readJsonBody(req);
+        if (!adminPassword) {
+          sendJson(res, 200, { ok: true, authRequired: false, authenticated: true });
+          return;
+        }
+        const pw = String(body.password || "");
+        const expectedBuf = Buffer.from(adminPassword, "utf8");
+        const candidateBuf = Buffer.from(pw, "utf8");
+        const matched =
+          expectedBuf.length === candidateBuf.length &&
+          crypto.timingSafeEqual(expectedBuf, candidateBuf);
+        if (!matched) {
+          sendJson(res, 401, { ok: false, error: "管理員密碼錯誤", authRequired: true });
+          return;
+        }
+        sendJson(res, 200, { ok: true, authRequired: true, authenticated: true });
+        return;
+      }
+
+      if (pathname === "/api/admin/overview" && method === "GET") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 401, {
+            error: "需要管理員密碼驗證",
+            authRequired: true,
+            authenticated: false,
+          });
+          return;
+        }
+        const minSec = getMinWatchIntervalSec();
+        sendJson(res, 200, {
+          ok: true,
+          authRequired: Boolean(adminPassword),
+          authenticated: true,
+          minWatchIntervalSec: minSec,
+          health: {
+            ok: true,
+            activeTasks: state.tasks.filter((t) => t.enabled).length,
+            totalTasks: state.tasks.length,
+            subscriptionCount: state.subscriptions.length,
+            uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+            demoMock: Boolean(state.settings.demoMock),
+            minWatchIntervalSec: minSec,
+          },
+          settings: {
+            minWatchIntervalSec: minSec,
+            demoMock: Boolean(state.settings.demoMock),
+            skipDateCheck: Boolean(state.settings.skipDateCheck),
+            webhookUrl: String(state.settings.webhookUrl || ""),
+            hashAlgo: String(state.settings.hashAlgo || "sha256"),
+            lang: String(state.settings.lang || "zh-TW"),
+          },
+          tasks: state.tasks,
+          logs: state.logs,
+          subscriptions: state.subscriptions.map((s, idx) => ({
+            index: idx + 1,
+            endpointHost: safeEndpointHost(s.endpoint),
+          })),
+        });
+        return;
+      }
+
+      if (pathname === "/api/admin/config" && method === "POST") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 401, { error: "需要管理員密碼驗證", authRequired: true });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const requestedMin = Number(body.minWatchIntervalSec);
+        if (!Number.isFinite(requestedMin) || requestedMin < 1 || requestedMin > 3600) {
+          sendJson(res, 400, { error: "最短盯票秒數須介於 1 至 3600 秒之間" });
+          return;
+        }
+        const newMin = Math.floor(requestedMin);
+        state.settings.minWatchIntervalSec = newMin;
+
+        let adjustedTasks = 0;
+        const now = Date.now();
+        for (const task of state.tasks) {
+          if (Number(task.intervalSec) < newMin) {
+            task.intervalSec = newMin;
+            adjustedTasks += 1;
+            if (task.enabled && task.nextCheckAtMs !== null) {
+              task.nextCheckAtMs = Math.max(task.nextCheckAtMs, now + newMin * 1000);
+            }
+          }
+        }
+        addLog(
+          "admin",
+          "warning",
+          `管理員設定最短盯票秒數為 ${newMin} 秒${adjustedTasks > 0 ? `（已同步上調 ${adjustedTasks} 個現有任務間隔）` : ""}`,
+        );
+        saveState();
+        sendJson(res, 200, {
+          ok: true,
+          minWatchIntervalSec: newMin,
+          adjustedTasks,
+          tasks: state.tasks,
+          logs: state.logs,
+        });
+        return;
+      }
+
+      if (pathname === "/api/admin/logs/clear" && method === "POST") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 401, { error: "需要管理員密碼驗證", authRequired: true });
+          return;
+        }
+        state.logs = [];
+        addLog("admin", "info", "管理員已清空後台日誌");
+        saveState();
+        sendJson(res, 200, { ok: true, logs: state.logs });
         return;
       }
 
@@ -433,6 +596,27 @@ export function createBgWatcherServer(options = {}) {
           sendJson(res, 400, { error: "請提供起站與訖站代碼" });
           return;
         }
+        const minSec = getMinWatchIntervalSec();
+        const hasRequestedInterval =
+          body.intervalSec !== undefined && body.intervalSec !== null && body.intervalSec !== "";
+        const requestedInterval = Number(body.intervalSec);
+        if (
+          hasRequestedInterval &&
+          (!Number.isFinite(requestedInterval) || requestedInterval < minSec)
+        ) {
+          addLog(
+            "admin",
+            "warning",
+            `拒絕建立過短間隔任務（請求 ${String(body.intervalSec)} 秒 < 最短限制 ${minSec} 秒）`,
+          );
+          saveState();
+          sendJson(res, 400, {
+            error: `檢查間隔不可小於管理員設定的最短限制 (${minSec} 秒)`,
+            minWatchIntervalSec: minSec,
+          });
+          return;
+        }
+        const intervalSec = clampIntervalSec(hasRequestedInterval ? requestedInterval : Math.max(30, minSec));
         const task = {
           id: `bg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           fromStation: String(body.fromStation),
@@ -447,14 +631,14 @@ export function createBgWatcherServer(options = {}) {
           favSeat: String(body.favSeat || "NONE"),
           allowStand: Boolean(body.allowStand),
           requireCollegeStudent: Boolean(body.requireCollegeStudent),
-          intervalSec: Math.max(5, Number(body.intervalSec) || 30),
+          intervalSec,
           stopOnFound: body.stopOnFound !== undefined ? Boolean(body.stopOnFound) : true,
           waitUntilOnSale: Boolean(body.waitUntilOnSale),
           enabled: true,
           status: "watching",
           checkCount: 0,
           lastCheckedAt: null,
-          nextCheckAtMs: Date.now() + Math.max(5, Number(body.intervalSec) || 30) * 1000,
+          nextCheckAtMs: Date.now() + intervalSec * 1000,
           lastMessage: "已建立後台盯票任務...",
           lastError: "",
           matchedTrains: [],
@@ -483,7 +667,8 @@ export function createBgWatcherServer(options = {}) {
           if (task.enabled) {
             task.status = "watching";
             task.notifiedSignature = "";
-            task.nextCheckAtMs = Date.now() + Math.max(5, task.intervalSec) * 1000;
+            task.intervalSec = clampIntervalSec(task.intervalSec);
+            task.nextCheckAtMs = Date.now() + task.intervalSec * 1000;
             addLog(task.id, "info", "恢復後台盯票");
             saveState();
             await runTaskCheck(task.id);
@@ -506,9 +691,13 @@ export function createBgWatcherServer(options = {}) {
       const taskDeleteMatch = /^\/api\/bg\/tasks\/([^/]+)$/.exec(pathname);
       if (taskDeleteMatch && method === "DELETE") {
         const [, id] = taskDeleteMatch;
+        const target = state.tasks.find((t) => t.id === id);
         state.tasks = state.tasks.filter((t) => t.id !== id);
+        if (target) {
+          addLog(id, "warning", `已刪除後台盯票任務 (${target.fromStation}→${target.toStation} ${target.date})`);
+        }
         saveState();
-        sendJson(res, 200, { ok: true });
+        sendJson(res, 200, { ok: true, logs: state.logs });
         return;
       }
 
@@ -538,7 +727,7 @@ const isEntrypoint =
   process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isEntrypoint) {
-  const port = Number(process.env.PORT) || 8787;
+  const port = Number(process.env.PORT) || 5173;
   const host = process.env.HOST || "127.0.0.1";
   const instance = createBgWatcherServer();
   instance.server.listen(port, host, () => {

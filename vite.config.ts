@@ -16,7 +16,11 @@ export default defineConfig({
   server: {
     proxy: {
       "/api/bg": {
-        target: "http://127.0.0.1:8787",
+        target: "http://127.0.0.1:5173",
+        changeOrigin: true,
+      },
+      "/api/admin": {
+        target: "http://127.0.0.1:5173",
         changeOrigin: true,
       },
       "/api/tra": {
@@ -29,7 +33,11 @@ export default defineConfig({
   preview: {
     proxy: {
       "/api/bg": {
-        target: "http://127.0.0.1:8787",
+        target: "http://127.0.0.1:5173",
+        changeOrigin: true,
+      },
+      "/api/admin": {
+        target: "http://127.0.0.1:5173",
         changeOrigin: true,
       },
       "/api/tra": {
