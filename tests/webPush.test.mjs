@@ -498,4 +498,101 @@ describe("background watcher HTTP server", () => {
     // Keep reference to laterDep unused warning free
     expect(laterDep.hhmm.length).toBe(5);
   });
+
+  it("auto-generates mandatory admin password and isolates client tasks and logs", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tra-isolation-"));
+    const stateFile = path.join(tmpDir, "watcher-state.json");
+
+    const instance = createBgWatcherServer({
+      stateFile,
+      disableTicker: true,
+      fetchImpl: async (url) => {
+        if (String(url).endsWith("/commons")) {
+          return new Response(
+            JSON.stringify({
+              status: 0,
+              data: { bookTktMinDays: [0], bookTktMaxDays: [28], nonReservedSeatDates: [] },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ status: 0, data: [] }), { status: 200 });
+      },
+    });
+    await new Promise((resolve) => instance.server.listen(0, "127.0.0.1", resolve));
+    const addr = instance.server.address();
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    cleanups.push(async () => {
+      await instance.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    // Server auto-generated a non-empty password and hides admin endpoints without it
+    expect(instance.adminPassword.length).toBeGreaterThanOrEqual(8);
+    expect((await fetch(`${base}/api/admin/overview`)).status).toBe(401);
+
+    // /api/bg/settings must never leak adminPassword
+    const settingsResp = await (await fetch(`${base}/api/bg/settings`)).json();
+    expect(JSON.stringify(settingsResp)).not.toContain(instance.adminPassword);
+
+    const tomorrowStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
+
+    // Client A creates a task
+    const createA = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-client-id": "client-a" },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "4400",
+        date: tomorrowStr,
+        runImmediately: false,
+      }),
+    });
+    expect(createA.status).toBe(201);
+    const { task: taskA } = await createA.json();
+
+    // Admin sets min interval to create an admin log entry
+    await fetch(`${base}/api/admin/config`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-password": instance.adminPassword,
+      },
+      body: JSON.stringify({ minWatchIntervalSec: 20 }),
+    });
+
+    // Client B cannot see Client A's task, logs, or admin logs, and cannot delete task A
+    const listB = await (
+      await fetch(`${base}/api/bg/tasks`, { headers: { "x-client-id": "client-b" } })
+    ).json();
+    expect(listB.tasks).toEqual([]);
+    expect(listB.logs).toEqual([]);
+
+    const delByB = await fetch(`${base}/api/bg/tasks/${taskA.id}`, {
+      method: "DELETE",
+      headers: { "x-client-id": "client-b" },
+    });
+    expect(delByB.status).toBe(404);
+
+    // Authenticated Admin sees everything and can delete Client A's task
+    const adminOverview = await (
+      await fetch(`${base}/api/admin/overview`, {
+        headers: { "x-admin-password": instance.adminPassword },
+      })
+    ).json();
+    expect(adminOverview.tasks).toHaveLength(1);
+    expect(adminOverview.logs.some((l) => l.taskId === "admin")).toBe(true);
+
+    const adminDel = await fetch(`${base}/api/admin/tasks/${taskA.id}`, {
+      method: "DELETE",
+      headers: { "x-admin-password": instance.adminPassword },
+    });
+    expect(adminDel.status).toBe(200);
+  });
 });

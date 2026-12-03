@@ -110,8 +110,44 @@ export function getBgSettings(): Promise<{ settings: Record<string, unknown> }> 
   return bgJson("/api/bg/settings");
 }
 
+const CLIENT_ID_STORAGE_KEY = "tra_redesign_client_id_v1";
+let memoryClientId = "";
+
+function getBgClientId(): string {
+  if (memoryClientId) return memoryClientId;
+  if (typeof localStorage !== "undefined") {
+    try {
+      const existing = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+      if (existing) {
+        memoryClientId = existing;
+        return memoryClientId;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  memoryClientId =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(CLIENT_ID_STORAGE_KEY, memoryClientId);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return memoryClientId;
+}
+
+function bgClientHeaders(): Record<string, string> {
+  return { "x-client-id": getBgClientId() };
+}
+
 export function listBgTasks(): Promise<BgTasksResponse> {
-  return bgJson<BgTasksResponse>("/api/bg/tasks");
+  return bgJson<BgTasksResponse>("/api/bg/tasks", {
+    headers: bgClientHeaders(),
+  });
 }
 
 export function createBgTask(
@@ -119,6 +155,7 @@ export function createBgTask(
 ): Promise<{ task: WatchTask; removed?: boolean; logs: WatchLogEntry[] }> {
   return bgJson("/api/bg/tasks", {
     method: "POST",
+    headers: bgClientHeaders(),
     body: JSON.stringify(config),
   });
 }
@@ -126,6 +163,7 @@ export function createBgTask(
 export function toggleBgTask(id: string): Promise<{ task: WatchTask; logs: WatchLogEntry[] }> {
   return bgJson(`/api/bg/tasks/${encodeURIComponent(id)}/toggle`, {
     method: "POST",
+    headers: bgClientHeaders(),
     body: JSON.stringify({}),
   });
 }
@@ -133,6 +171,7 @@ export function toggleBgTask(id: string): Promise<{ task: WatchTask; logs: Watch
 export function checkBgTaskNow(id: string): Promise<{ task: WatchTask; logs: WatchLogEntry[] }> {
   return bgJson(`/api/bg/tasks/${encodeURIComponent(id)}/check`, {
     method: "POST",
+    headers: bgClientHeaders(),
     body: JSON.stringify({}),
   });
 }
@@ -140,6 +179,7 @@ export function checkBgTaskNow(id: string): Promise<{ task: WatchTask; logs: Wat
 export function deleteBgTask(id: string): Promise<{ ok: boolean }> {
   return bgJson(`/api/bg/tasks/${encodeURIComponent(id)}`, {
     method: "DELETE",
+    headers: bgClientHeaders(),
   });
 }
 
@@ -181,5 +221,37 @@ export function clearAdminLogs(
     method: "POST",
     headers: adminHeaders(adminPassword),
     body: JSON.stringify({}),
+  });
+}
+
+export function adminToggleBgTask(
+  id: string,
+  adminPassword?: string,
+): Promise<{ task: WatchTask; removed?: boolean; logs: WatchLogEntry[] }> {
+  return bgJson(`/api/admin/tasks/${encodeURIComponent(id)}/toggle`, {
+    method: "POST",
+    headers: adminHeaders(adminPassword),
+    body: JSON.stringify({}),
+  });
+}
+
+export function adminCheckBgTaskNow(
+  id: string,
+  adminPassword?: string,
+): Promise<{ task: WatchTask; removed?: boolean; logs: WatchLogEntry[] }> {
+  return bgJson(`/api/admin/tasks/${encodeURIComponent(id)}/check`, {
+    method: "POST",
+    headers: adminHeaders(adminPassword),
+    body: JSON.stringify({}),
+  });
+}
+
+export function adminDeleteBgTask(
+  id: string,
+  adminPassword?: string,
+): Promise<{ ok: boolean; logs: WatchLogEntry[] }> {
+  return bgJson(`/api/admin/tasks/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: adminHeaders(adminPassword),
   });
 }

@@ -2,17 +2,21 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useTraApp, type WatchLogEntry } from "@/composables/useTraApp";
 import {
-  checkBgTaskNow,
+  adminCheckBgTaskNow,
+  adminDeleteBgTask,
+  adminToggleBgTask,
   clearAdminLogs,
-  deleteBgTask,
   getAdminOverview,
-  toggleBgTask,
   updateAdminConfig,
   verifyAdminLogin,
   type AdminOverviewResponse,
 } from "@/lib/bgClient";
 import { getStationName } from "@/lib/stations";
 import type { WatchStatus, WatchTask } from "@/lib/watcher";
+
+const emit = defineEmits<{
+  (e: "exit-admin"): void;
+}>();
 
 const {
   settings,
@@ -28,8 +32,8 @@ const {
 const loading = ref(false);
 const savingConfig = ref(false);
 const bgOnline = ref(false);
-const authRequired = ref(false);
-const authenticated = ref(true);
+const authRequired = ref(true);
+const authenticated = ref(false);
 const adminPasswordInput = ref("");
 const adminPassword = ref("");
 const authError = ref("");
@@ -166,6 +170,7 @@ async function refreshAdmin(silent = false) {
       adminOverview.value = null;
     } else {
       bgOnline.value = false;
+      authenticated.value = false;
       adminOverview.value = null;
       if (!silent) {
         errorMsg.value = "";
@@ -184,6 +189,7 @@ async function handleAdminLogin() {
   try {
     await verifyAdminLogin(adminPasswordInput.value);
     adminPassword.value = adminPasswordInput.value;
+    adminPasswordInput.value = "";
     authenticated.value = true;
     await refreshAdmin();
   } catch (err) {
@@ -191,6 +197,15 @@ async function handleAdminLogin() {
   } finally {
     loading.value = false;
   }
+}
+
+function handleAdminLogout() {
+  adminPassword.value = "";
+  adminPasswordInput.value = "";
+  authenticated.value = false;
+  adminOverview.value = null;
+  noticeMsg.value = "";
+  errorMsg.value = "";
 }
 
 async function handleSaveMinInterval() {
@@ -225,7 +240,7 @@ async function handleTaskCheck(taskId: string, isBg: boolean) {
   errorMsg.value = "";
   try {
     if (isBg) {
-      await checkBgTaskNow(taskId);
+      await adminCheckBgTaskNow(taskId, adminPassword.value);
       await refreshAdmin(true);
     } else {
       await runWatchCheckNow(taskId);
@@ -239,7 +254,7 @@ async function handleTaskToggle(taskId: string, isBg: boolean) {
   errorMsg.value = "";
   try {
     if (isBg) {
-      await toggleBgTask(taskId);
+      await adminToggleBgTask(taskId, adminPassword.value);
       await refreshAdmin(true);
     } else {
       toggleWatchTask(taskId);
@@ -253,7 +268,7 @@ async function handleTaskDelete(taskId: string, isBg: boolean) {
   errorMsg.value = "";
   try {
     if (isBg) {
-      await deleteBgTask(taskId);
+      await adminDeleteBgTask(taskId, adminPassword.value);
       await refreshAdmin(true);
     } else {
       removeWatchTask(taskId);
@@ -302,7 +317,10 @@ onUnmounted(() => {
       <div class="d-flex flex-wrap align-center justify-space-between ga-3">
         <div>
           <div class="d-flex flex-wrap align-center ga-2 mb-1">
-            <span class="text-h6 font-weight-bold">管理員控制台</span>
+            <span class="text-h6 font-weight-bold d-inline-flex align-center ga-1">
+              <v-icon color="primary" size="small">ua:shield</v-icon>
+              管理員控制台
+            </span>
             <v-chip
               size="small"
               :color="bgOnline ? 'success' : 'warning'"
@@ -328,6 +346,7 @@ onUnmounted(() => {
 
         <div class="d-flex flex-wrap align-center ga-2">
           <v-switch
+            v-if="authenticated"
             v-model="autoRefresh"
             color="primary"
             label="5秒自動更新"
@@ -343,35 +362,64 @@ onUnmounted(() => {
           >
             重新整理
           </v-btn>
+          <v-btn
+            v-if="authenticated"
+            variant="tonal"
+            color="warning"
+            prepend-icon="ua:lock"
+            @click="handleAdminLogout"
+          >
+            登出後台
+          </v-btn>
+          <v-btn
+            variant="text"
+            @click="emit('exit-admin')"
+          >
+            返回前台查詢
+          </v-btn>
         </div>
       </div>
 
-      <!-- Optional Server Admin Password Gate -->
-      <v-card v-if="authRequired && !authenticated" variant="outlined" class="pa-4 mt-4">
-        <div class="text-subtitle-1 font-weight-bold mb-2">
-          <v-icon class="mr-1" color="warning">ua:lock</v-icon>
-          伺服器已啟用管理員密碼保護 (ADMIN_PASSWORD)
-        </div>
-        <v-row dense class="align-center">
-          <v-col cols="12" sm="8" md="6">
-            <v-text-field
-              v-model="adminPasswordInput"
-              label="輸入管理員密碼"
-              type="password"
-              prepend-inner-icon="ua:key"
-              hide-details
-              @keyup.enter="handleAdminLogin"
-            />
-          </v-col>
-          <v-col cols="12" sm="4" md="3">
-            <v-btn color="primary" block :loading="loading" @click="handleAdminLogin">
-              驗證進入後台
-            </v-btn>
-          </v-col>
-        </v-row>
-        <v-alert v-if="authError" type="error" variant="tonal" density="compact" class="mt-3">
-          {{ authError }}
-        </v-alert>
+      <!-- Mandatory Server Admin Password Gate -->
+      <v-card v-if="!authenticated" variant="outlined" class="pa-4 mt-4">
+        <template v-if="!bgOnline">
+          <div class="text-subtitle-1 font-weight-bold mb-1">
+            <v-icon class="mr-1" color="warning">ua:wifiOff</v-icon>
+            無法連線至後台驗證服務
+          </div>
+          <div class="text-body-2 text-medium-emphasis">
+            管理員登入與控制功能需要後台伺服器運行中（請先執行 <code>pnpm start</code> 或 <code>pnpm server</code>，並由啟動訊息或 <code>ADMIN_PASSWORD</code> 取得密碼）。
+          </div>
+        </template>
+        <template v-else>
+          <div class="text-subtitle-1 font-weight-bold mb-2">
+            <v-icon class="mr-1" color="warning">ua:lock</v-icon>
+            管理員身分驗證
+          </div>
+          <div class="text-body-2 text-medium-emphasis mb-3">
+            請輸入環境變數 <code>ADMIN_PASSWORD</code> 或伺服器啟動時產生的管理員密碼後再進入控制台。
+          </div>
+          <v-row dense class="align-center">
+            <v-col cols="12" sm="8" md="6">
+              <v-text-field
+                v-model="adminPasswordInput"
+                label="輸入管理員密碼"
+                type="password"
+                prepend-inner-icon="ua:key"
+                hide-details
+                @keyup.enter="handleAdminLogin"
+              />
+            </v-col>
+            <v-col cols="12" sm="4" md="3">
+              <v-btn color="primary" block :loading="loading" @click="handleAdminLogin">
+                驗證進入後台
+              </v-btn>
+            </v-col>
+          </v-row>
+          <v-alert v-if="authError" type="error" variant="tonal" density="compact" class="mt-3">
+            {{ authError }}
+          </v-alert>
+        </template>
       </v-card>
 
       <v-alert v-if="noticeMsg" type="success" variant="tonal" density="compact" class="mt-3" closable @click:close="noticeMsg = ''">
@@ -382,6 +430,7 @@ onUnmounted(() => {
       </v-alert>
     </v-card>
 
+    <template v-if="authenticated">
     <!-- Summary KPI Cards -->
     <v-row dense>
       <v-col cols="6" sm="3">
@@ -702,5 +751,6 @@ onUnmounted(() => {
         </v-sheet>
       </div>
     </v-card>
+    </template>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useTheme } from "vuetify";
 import AdminPanel from "@/components/AdminPanel.vue";
 import DiscountPanel from "@/components/DiscountPanel.vue";
@@ -27,10 +27,42 @@ const {
 } = useTraApp();
 
 const activeTab = ref<
-  "timetable" | "seats" | "watcher" | "train" | "discount" | "sale-dates" | "stations" | "admin"
+  "timetable" | "seats" | "watcher" | "train" | "discount" | "sale-dates" | "stations"
 >("timetable");
 const settingsDrawer = ref(false);
 const pwaDialog = ref(false);
+
+function detectAdminRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.pathname === "/admin" || window.location.hash === "#admin";
+}
+
+const isAdminRoute = ref(detectAdminRoute());
+
+function syncAdminRoute() {
+  isAdminRoute.value = detectAdminRoute();
+}
+
+function exitAdminRoute() {
+  if (typeof window !== "undefined") {
+    if (window.location.pathname === "/admin") {
+      window.history.pushState({}, "", "/");
+    } else if (window.location.hash === "#admin") {
+      window.location.hash = "";
+    }
+  }
+  isAdminRoute.value = false;
+}
+
+onMounted(() => {
+  window.addEventListener("popstate", syncAdminRoute);
+  window.addEventListener("hashchange", syncAdminRoute);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("popstate", syncAdminRoute);
+  window.removeEventListener("hashchange", syncAdminRoute);
+});
 
 const baseUrlPresets = [
   { title: "Vite Proxy (/api/tra → trc.com.tw，建議瀏覽器使用)", value: PROXY_BASE_URL },
@@ -108,7 +140,7 @@ function toggleTheme() {
         </div>
       </template>
 
-      <template #extension>
+      <template v-if="!isAdminRoute" #extension>
         <v-tabs v-model="activeTab" show-arrows bg-color="primary">
           <v-tab value="timetable" prepend-icon="ua:clock">班次時刻與優惠</v-tab>
           <v-tab value="seats" prepend-icon="ua:grid">剩餘座位</v-tab>
@@ -126,7 +158,6 @@ function toggleTheme() {
           <v-tab value="discount" prepend-icon="ua:percent">大學生折數</v-tab>
           <v-tab value="sale-dates" prepend-icon="ua:calendar">售票日期</v-tab>
           <v-tab value="stations" prepend-icon="ua:mapPin">車站代碼</v-tab>
-          <v-tab value="admin" prepend-icon="ua:shield">管理員後台</v-tab>
         </v-tabs>
       </template>
     </v-app-bar>
@@ -214,49 +245,52 @@ function toggleTheme() {
 
     <v-main>
       <v-container max-width="1240" class="py-6">
-        <v-card variant="tonal" color="primary" class="px-4 py-2 mb-4 d-flex flex-wrap align-center justify-space-between ga-2">
-          <div class="d-flex flex-wrap align-center ga-2 text-body-2">
-            <v-icon size="small">ua:map</v-icon>
-            <span class="font-weight-bold">
-              {{ getStationName(sharedQuery.fromStation) }}({{ sharedQuery.fromStation }}) →
-              {{ getStationName(sharedQuery.toStation) }}({{ sharedQuery.toStation }})
-            </span>
-            <span>· 乘車日 {{ sharedQuery.date }}</span>
-          </div>
-          <div v-if="latestSaleWindow" class="text-caption">
-            已同步開放購票區間：<strong>{{ latestSaleWindow.minDate }} ～ {{ latestSaleWindow.maxDate }}</strong>
-          </div>
-          <div v-else class="text-caption text-medium-emphasis">
-            查詢前會先呼叫 <code>/commons</code> 檢查是否已開放購買（或可於「售票日期」分頁檢視）
-          </div>
-        </v-card>
+        <template v-if="isAdminRoute">
+          <AdminPanel @exit-admin="exitAdminRoute" />
+        </template>
 
-        <v-window v-model="activeTab">
-          <v-window-item value="timetable">
-            <TimetablePanel @open-seats="activeTab = 'seats'" />
-          </v-window-item>
-          <v-window-item value="seats">
-            <SeatsPanel @open-watcher="activeTab = 'watcher'" />
-          </v-window-item>
-          <v-window-item value="watcher">
-            <TicketWatcherPanel />
-          </v-window-item>
-          <v-window-item value="train">
-            <TrainNoPanel />
-          </v-window-item>
-          <v-window-item value="discount">
-            <DiscountPanel />
-          </v-window-item>
-          <v-window-item value="sale-dates">
-            <SaleDatesPanel />
-          </v-window-item>
-          <v-window-item value="stations">
-            <StationsPanel @navigate-query="activeTab = 'timetable'" />
-          </v-window-item>
-          <v-window-item value="admin">
-            <AdminPanel />
-          </v-window-item>
-        </v-window>
+        <template v-else>
+          <v-card variant="tonal" color="primary" class="px-4 py-2 mb-4 d-flex flex-wrap align-center justify-space-between ga-2">
+            <div class="d-flex flex-wrap align-center ga-2 text-body-2">
+              <v-icon size="small">ua:map</v-icon>
+              <span class="font-weight-bold">
+                {{ getStationName(sharedQuery.fromStation) }}({{ sharedQuery.fromStation }}) →
+                {{ getStationName(sharedQuery.toStation) }}({{ sharedQuery.toStation }})
+              </span>
+              <span>· 乘車日 {{ sharedQuery.date }}</span>
+            </div>
+            <div v-if="latestSaleWindow" class="text-caption">
+              已同步開放購票區間：<strong>{{ latestSaleWindow.minDate }} ～ {{ latestSaleWindow.maxDate }}</strong>
+            </div>
+            <div v-else class="text-caption text-medium-emphasis">
+              查詢前會先呼叫 <code>/commons</code> 檢查是否已開放購買（或可於「售票日期」分頁檢視）
+            </div>
+          </v-card>
+
+          <v-window v-model="activeTab">
+            <v-window-item value="timetable">
+              <TimetablePanel @open-seats="activeTab = 'seats'" />
+            </v-window-item>
+            <v-window-item value="seats">
+              <SeatsPanel @open-watcher="activeTab = 'watcher'" />
+            </v-window-item>
+            <v-window-item value="watcher">
+              <TicketWatcherPanel />
+            </v-window-item>
+            <v-window-item value="train">
+              <TrainNoPanel />
+            </v-window-item>
+            <v-window-item value="discount">
+              <DiscountPanel />
+            </v-window-item>
+            <v-window-item value="sale-dates">
+              <SaleDatesPanel />
+            </v-window-item>
+            <v-window-item value="stations">
+              <StationsPanel @navigate-query="activeTab = 'timetable'" />
+            </v-window-item>
+          </v-window>
+        </template>
       </v-container>
     </v-main>
 

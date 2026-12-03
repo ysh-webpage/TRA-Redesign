@@ -85,6 +85,7 @@ function loadOrCreateState(stateFile) {
         subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
         tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
         logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+        adminPassword: typeof parsed.adminPassword === "string" ? parsed.adminPassword : "",
         settings,
       };
     } catch {
@@ -96,6 +97,7 @@ function loadOrCreateState(stateFile) {
     subscriptions: [],
     tasks: [],
     logs: [],
+    adminPassword: "",
     settings: {
       hashAlgo: "sha256",
       token: "",
@@ -118,10 +120,17 @@ export function createBgWatcherServer(options = {}) {
   const publicDir = options.publicDir || path.join(PROJECT_ROOT, "public");
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const pushSubject = options.subject || "mailto:admin@tra-redesign.local";
-  const adminPassword = String(options.adminPassword ?? process.env.ADMIN_PASSWORD ?? "");
   const startedAt = Date.now();
 
   const state = loadOrCreateState(stateFile);
+  const envAdminPassword = String(options.adminPassword ?? process.env.ADMIN_PASSWORD ?? "").trim();
+  let adminPassword = envAdminPassword || String(state.adminPassword || "").trim();
+  const disableAdminAuth = Boolean(options.disableAdminAuth);
+  if (!disableAdminAuth && !adminPassword) {
+    adminPassword = crypto.randomBytes(9).toString("base64url");
+    state.adminPassword = adminPassword;
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), "utf8");
+  }
   const inFlight = new Set();
 
   function getMinWatchIntervalSec() {
@@ -138,7 +147,8 @@ export function createBgWatcherServer(options = {}) {
   }
 
   function isAdminAuthorized(req) {
-    if (!adminPassword) return true;
+    if (disableAdminAuth) return true;
+    if (!adminPassword) return false;
     const headerPw = String(req.headers["x-admin-password"] || "");
     const authHeader = String(req.headers.authorization || "");
     const bearerPw = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
@@ -148,6 +158,25 @@ export function createBgWatcherServer(options = {}) {
     const candidateBuf = Buffer.from(candidate, "utf8");
     if (expectedBuf.length !== candidateBuf.length) return false;
     return crypto.timingSafeEqual(expectedBuf, candidateBuf);
+  }
+
+  function getClientId(req) {
+    return String(req.headers["x-client-id"] || "").trim();
+  }
+
+  function canClientAccessTask(task, clientId) {
+    const owner = String(task?.ownerId || "").trim();
+    if (!owner) {
+      return !clientId;
+    }
+    return Boolean(clientId && owner === clientId);
+  }
+
+  function getClientVisibleTasksAndLogs(clientId) {
+    const visibleTasks = state.tasks.filter((t) => canClientAccessTask(t, clientId));
+    const visibleTaskIds = new Set(visibleTasks.map((t) => t.id));
+    const visibleLogs = state.logs.filter((l) => visibleTaskIds.has(l.taskId));
+    return { visibleTasks, visibleLogs };
   }
 
   function safeEndpointHost(endpoint) {
@@ -540,7 +569,7 @@ export function createBgWatcherServer(options = {}) {
 
       if (pathname === "/api/admin/login" && method === "POST") {
         const body = await readJsonBody(req);
-        if (!adminPassword) {
+        if (disableAdminAuth) {
           sendJson(res, 200, { ok: true, authRequired: false, authenticated: true });
           return;
         }
@@ -548,6 +577,7 @@ export function createBgWatcherServer(options = {}) {
         const expectedBuf = Buffer.from(adminPassword, "utf8");
         const candidateBuf = Buffer.from(pw, "utf8");
         const matched =
+          Boolean(pw) &&
           expectedBuf.length === candidateBuf.length &&
           crypto.timingSafeEqual(expectedBuf, candidateBuf);
         if (!matched) {
@@ -571,7 +601,7 @@ export function createBgWatcherServer(options = {}) {
         const minSec = getMinWatchIntervalSec();
         sendJson(res, 200, {
           ok: true,
-          authRequired: Boolean(adminPassword),
+          authRequired: !disableAdminAuth,
           authenticated: true,
           minWatchIntervalSec: minSec,
           health: {
@@ -654,17 +684,91 @@ export function createBgWatcherServer(options = {}) {
         return;
       }
 
+      const adminTaskActionMatch = /^\/api\/admin\/tasks\/([^/]+)\/(toggle|check)$/.exec(pathname);
+      if (adminTaskActionMatch && method === "POST") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 401, { error: "需要管理員密碼驗證", authRequired: true });
+          return;
+        }
+        const [, id, action] = adminTaskActionMatch;
+        const task = state.tasks.find((t) => t.id === id);
+        if (!task) {
+          sendJson(res, 404, { error: "找不到該盯票任務" });
+          return;
+        }
+        if (action === "toggle") {
+          task.enabled = !task.enabled;
+          if (task.enabled) {
+            if (evaluatePreDepartureRemoval(task, new Date()).expired) {
+              state.tasks = state.tasks.filter((t) => t.id !== task.id);
+              addLog(
+                task.id,
+                "warning",
+                `發車前 3 分鐘自動移除後台任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+              );
+              saveState();
+              sendJson(res, 200, { task: { ...task, enabled: false, status: "expired" }, removed: true, logs: state.logs });
+              return;
+            }
+            task.status = "watching";
+            task.notifiedSignature = "";
+            task.intervalSec = clampIntervalSec(task.intervalSec);
+            task.nextCheckAtMs = Date.now() + task.intervalSec * 1000;
+            addLog(task.id, "info", "管理員恢復後台盯票");
+            saveState();
+            const checked = await runTaskCheck(task.id);
+            const removed = !state.tasks.some((t) => t.id === task.id);
+            sendJson(res, 200, { task: checked, removed, logs: state.logs });
+            return;
+          }
+          task.nextCheckAtMs = null;
+          if (task.status !== "found") task.status = "paused";
+          addLog(task.id, "info", "管理員暫停後台盯票");
+          saveState();
+          sendJson(res, 200, { task, removed: false, logs: state.logs });
+          return;
+        }
+        if (action === "check") {
+          const checked = await runTaskCheck(task.id);
+          const removed = !state.tasks.some((t) => t.id === task.id);
+          sendJson(res, 200, { task: checked, removed, logs: state.logs });
+          return;
+        }
+      }
+
+      const adminTaskDeleteMatch = /^\/api\/admin\/tasks\/([^/]+)$/.exec(pathname);
+      if (adminTaskDeleteMatch && method === "DELETE") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 401, { error: "需要管理員密碼驗證", authRequired: true });
+          return;
+        }
+        const [, id] = adminTaskDeleteMatch;
+        const target = state.tasks.find((t) => t.id === id);
+        if (!target) {
+          sendJson(res, 404, { error: "找不到該盯票任務" });
+          return;
+        }
+        state.tasks = state.tasks.filter((t) => t.id !== id);
+        addLog(id, "warning", `管理員已刪除後台盯票任務 (${target.fromStation}→${target.toStation} ${target.date})`);
+        saveState();
+        sendJson(res, 200, { ok: true, logs: state.logs });
+        return;
+      }
+
       if (pathname === "/api/bg/tasks" && method === "GET") {
         pruneExpiredTasks();
+        const clientId = getClientId(req);
+        const { visibleTasks, visibleLogs } = getClientVisibleTasksAndLogs(clientId);
         sendJson(res, 200, {
-          tasks: state.tasks,
-          logs: state.logs,
+          tasks: visibleTasks,
+          logs: visibleLogs,
           subscriptionCount: state.subscriptions.length,
         });
         return;
       }
 
       if (pathname === "/api/bg/tasks" && method === "POST") {
+        const clientId = getClientId(req);
         const body = await readJsonBody(req);
         parseDateStr(body.date);
         if (!body.fromStation || !body.toStation) {
@@ -694,6 +798,7 @@ export function createBgWatcherServer(options = {}) {
         const intervalSec = clampIntervalSec(hasRequestedInterval ? requestedInterval : Math.max(30, minSec));
         const task = {
           id: `bg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          ownerId: clientId,
           fromStation: String(body.fromStation),
           toStation: String(body.toStation),
           date: String(body.date),
@@ -737,15 +842,17 @@ export function createBgWatcherServer(options = {}) {
           checkedTask = await runTaskCheck(task.id);
         }
         const removed = !state.tasks.some((t) => t.id === task.id);
-        sendJson(res, 201, { task: checkedTask, removed, logs: state.logs });
+        const { visibleLogs } = getClientVisibleTasksAndLogs(clientId);
+        sendJson(res, 201, { task: checkedTask, removed, logs: visibleLogs });
         return;
       }
 
       const taskActionMatch = /^\/api\/bg\/tasks\/([^/]+)\/(toggle|check)$/.exec(pathname);
       if (taskActionMatch && method === "POST") {
+        const clientId = getClientId(req);
         const [, id, action] = taskActionMatch;
         const task = state.tasks.find((t) => t.id === id);
-        if (!task) {
+        if (!task || !canClientAccessTask(task, clientId)) {
           sendJson(res, 404, { error: "找不到該盯票任務" });
           return;
         }
@@ -760,7 +867,8 @@ export function createBgWatcherServer(options = {}) {
                 `發車前 3 分鐘自動移除後台任務 (${task.fromStation}→${task.toStation} ${task.date})`,
               );
               saveState();
-              sendJson(res, 200, { task: { ...task, enabled: false, status: "expired" }, removed: true, logs: state.logs });
+              const { visibleLogs } = getClientVisibleTasksAndLogs(clientId);
+              sendJson(res, 200, { task: { ...task, enabled: false, status: "expired" }, removed: true, logs: visibleLogs });
               return;
             }
             task.status = "watching";
@@ -771,7 +879,8 @@ export function createBgWatcherServer(options = {}) {
             saveState();
             const checked = await runTaskCheck(task.id);
             const removed = !state.tasks.some((t) => t.id === task.id);
-            sendJson(res, 200, { task: checked, removed, logs: state.logs });
+            const { visibleLogs } = getClientVisibleTasksAndLogs(clientId);
+            sendJson(res, 200, { task: checked, removed, logs: visibleLogs });
             return;
           } else {
             task.nextCheckAtMs = null;
@@ -779,27 +888,33 @@ export function createBgWatcherServer(options = {}) {
             addLog(task.id, "info", "暫停後台盯票");
             saveState();
           }
-          sendJson(res, 200, { task, removed: false, logs: state.logs });
+          const { visibleLogs } = getClientVisibleTasksAndLogs(clientId);
+          sendJson(res, 200, { task, removed: false, logs: visibleLogs });
           return;
         }
         if (action === "check") {
           const checked = await runTaskCheck(task.id);
           const removed = !state.tasks.some((t) => t.id === task.id);
-          sendJson(res, 200, { task: checked, removed, logs: state.logs });
+          const { visibleLogs } = getClientVisibleTasksAndLogs(clientId);
+          sendJson(res, 200, { task: checked, removed, logs: visibleLogs });
           return;
         }
       }
 
       const taskDeleteMatch = /^\/api\/bg\/tasks\/([^/]+)$/.exec(pathname);
       if (taskDeleteMatch && method === "DELETE") {
+        const clientId = getClientId(req);
         const [, id] = taskDeleteMatch;
         const target = state.tasks.find((t) => t.id === id);
-        state.tasks = state.tasks.filter((t) => t.id !== id);
-        if (target) {
-          addLog(id, "warning", `已刪除後台盯票任務 (${target.fromStation}→${target.toStation} ${target.date})`);
+        if (!target || !canClientAccessTask(target, clientId)) {
+          sendJson(res, 404, { error: "找不到該盯票任務" });
+          return;
         }
+        state.tasks = state.tasks.filter((t) => t.id !== id);
+        addLog(id, "warning", `已刪除後台盯票任務 (${target.fromStation}→${target.toStation} ${target.date})`);
         saveState();
-        sendJson(res, 200, { ok: true, logs: state.logs });
+        const { visibleLogs } = getClientVisibleTasksAndLogs(clientId);
+        sendJson(res, 200, { ok: true, logs: visibleLogs });
         return;
       }
 
@@ -816,6 +931,7 @@ export function createBgWatcherServer(options = {}) {
   return {
     server,
     state,
+    adminPassword,
     runTaskCheck,
     pruneExpiredTasks,
     broadcastNotification,
@@ -835,5 +951,11 @@ if (isEntrypoint) {
   const instance = createBgWatcherServer();
   instance.server.listen(port, host, () => {
     console.log(`TRA-Redesign 後台盯票與推播伺服器已啟動: http://${host}:${port}`);
+    console.log(`管理員後台網址: http://${host}:${port}/admin`);
+    if (process.env.ADMIN_PASSWORD) {
+      console.log("管理員後台密碼：使用環境變數 ADMIN_PASSWORD");
+    } else {
+      console.log(`管理員後台密碼（自動產生）：${instance.adminPassword}`);
+    }
   });
 }
