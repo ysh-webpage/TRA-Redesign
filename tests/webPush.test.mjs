@@ -651,4 +651,62 @@ describe("background watcher HTTP server", () => {
     expect(res.outcome).toBe("found");
     expect(res.matched.map((m) => m.trainNo)).toEqual(["145"]);
   });
+
+  it("supports delayed test-push scheduling for closed-tab verification", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tra-test-push-"));
+    const stateFile = path.join(tmpDir, "watcher-state.json");
+    const delivered = [];
+
+    const instance = createBgWatcherServer({
+      stateFile,
+      disableTicker: true,
+      fetchImpl: async (url, init) => {
+        if (String(url).startsWith("https://push.example/")) {
+          delivered.push({ url, body: Buffer.from(init.body) });
+          return new Response("", { status: 201 });
+        }
+        return new Response(JSON.stringify({ status: 0, data: [] }), { status: 200 });
+      },
+    });
+    await new Promise((resolve) => instance.server.listen(0, "127.0.0.1", resolve));
+    const addr = instance.server.address();
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    cleanups.push(async () => {
+      await instance.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const uaEcdh = crypto.createECDH("prime256v1");
+    uaEcdh.generateKeys();
+    const uaPub = uaEcdh.getPublicKey(undefined, "uncompressed");
+    const authSecret = crypto.randomBytes(16);
+
+    await fetch(`${base}/api/bg/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "https://push.example/delayed-test",
+        keys: { p256dh: toBase64Url(uaPub), auth: toBase64Url(authSecret) },
+      }),
+    });
+
+    const resp = await fetch(`${base}/api/bg/test-push`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ delaySec: 0.05 }),
+    });
+    expect(resp.status).toBe(200);
+    const json = await resp.json();
+    expect(json.ok).toBe(true);
+    expect(json.scheduled).toBe(true);
+    expect(delivered).toHaveLength(0);
+
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    expect(delivered).toHaveLength(1);
+    const decrypted = JSON.parse(
+      decryptAes128Gcm(uaEcdh, uaPub, authSecret, delivered[0].body),
+    );
+    expect(decrypted.title).toContain("後台測試推播");
+  });
 });

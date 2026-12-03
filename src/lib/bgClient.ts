@@ -92,10 +92,18 @@ export function unsubscribeBgPush(endpoint: string): Promise<{ ok: boolean; subs
   });
 }
 
-export function sendBgTestPush(): Promise<{ ok: boolean; pushSent: number; pushFailed: number; webhookSent: boolean }> {
+export function sendBgTestPush(delaySec = 30): Promise<{
+  ok: boolean;
+  scheduled?: boolean;
+  delaySec?: number;
+  sendAtMs?: number;
+  pushSent?: number;
+  pushFailed?: number;
+  webhookSent?: boolean;
+}> {
   return bgJson("/api/bg/test-push", {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify({ delaySec }),
   });
 }
 

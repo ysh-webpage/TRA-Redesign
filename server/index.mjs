@@ -132,6 +132,7 @@ export function createBgWatcherServer(options = {}) {
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), "utf8");
   }
   const inFlight = new Set();
+  const pendingTestTimers = new Set();
 
   function getMinWatchIntervalSec() {
     return sanitizeMinIntervalSec(state.settings.minWatchIntervalSec, 5);
@@ -538,15 +539,46 @@ export function createBgWatcherServer(options = {}) {
 
       if (pathname === "/api/bg/test-push" && method === "POST") {
         const body = await readJsonBody(req);
-        const delivery = await broadcastNotification({
+        const rawDelay = Number(body.delaySec ?? 0);
+        const delaySec = Number.isFinite(rawDelay) && rawDelay > 0 ? Math.min(300, rawDelay) : 0;
+        const payload = {
           title: body.title || "TRA Redesign 後台測試推播",
           body: body.body || "即使網頁已關閉，只要看到這則系統通知，代表背景 Web Push 已可正常送達！",
           tag: "tra-bg-test",
           url: "/",
-        });
+        };
+
+        if (delaySec > 0) {
+          const delayMs = Math.round(delaySec * 1000);
+          const sendAtMs = Date.now() + delayMs;
+          addLog("system", "info", `已預約 ${delaySec} 秒後發送關頁測試推播`);
+          saveState();
+          const t = setTimeout(async () => {
+            pendingTestTimers.delete(t);
+            try {
+              const delivery = await broadcastNotification(payload);
+              addLog("system", "info", `延遲測試推播已送出：成功 ${delivery.pushSent} 台 / 失敗 ${delivery.pushFailed} 台`);
+            } catch (err) {
+              addLog("system", "error", `延遲測試推播失敗：${err instanceof Error ? err.message : String(err)}`);
+            }
+            saveState();
+          }, delayMs);
+          t.unref?.();
+          pendingTestTimers.add(t);
+          sendJson(res, 200, {
+            ok: true,
+            scheduled: true,
+            delaySec,
+            sendAtMs,
+            subscriptionCount: state.subscriptions.length,
+          });
+          return;
+        }
+
+        const delivery = await broadcastNotification(payload);
         addLog("system", "info", `發送測試推播：成功 ${delivery.pushSent} 台 / 失敗 ${delivery.pushFailed} 台`);
         saveState();
-        sendJson(res, 200, { ok: true, ...delivery, subscriptionCount: state.subscriptions.length });
+        sendJson(res, 200, { ok: true, scheduled: false, ...delivery, subscriptionCount: state.subscriptions.length });
         return;
       }
 
@@ -937,6 +969,8 @@ export function createBgWatcherServer(options = {}) {
     broadcastNotification,
     close: () => {
       if (timer) clearInterval(timer);
+      for (const t of pendingTestTimers) clearTimeout(t);
+      pendingTestTimers.clear();
       return new Promise((resolve) => server.close(() => resolve()));
     },
   };

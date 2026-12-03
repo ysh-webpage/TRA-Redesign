@@ -62,6 +62,44 @@ const bgHint = ref("");
 const bgError = ref("");
 const webhookUrl = ref("");
 const useBgServer = ref(true);
+const bgTestSendAtMs = ref<number | null>(null);
+const bgTestNowMs = ref(Date.now());
+let bgTestCountdownTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopBgTestCountdown() {
+  if (bgTestCountdownTimer) {
+    clearInterval(bgTestCountdownTimer);
+    bgTestCountdownTimer = null;
+  }
+}
+
+function startBgTestCountdown(sendAtMs: number) {
+  stopBgTestCountdown();
+  bgTestNowMs.value = Date.now();
+  bgTestSendAtMs.value = sendAtMs;
+  bgTestCountdownTimer = setInterval(() => {
+    bgTestNowMs.value = Date.now();
+    if (bgTestNowMs.value >= sendAtMs) {
+      stopBgTestCountdown();
+    }
+  }, 1000);
+}
+
+const bgTestCountdownSec = computed(() => {
+  if (!bgTestSendAtMs.value) return 0;
+  return Math.max(0, Math.ceil((bgTestSendAtMs.value - bgTestNowMs.value) / 1000));
+});
+
+const bgDisplayHint = computed(() => {
+  if (bgTestSendAtMs.value) {
+    const rem = bgTestCountdownSec.value;
+    if (rem > 0) {
+      return `已預約後台推播，將於 ${rem} 秒後發送 — 您現在可以關閉網頁或手機 App 來測試關頁通知！`;
+    }
+    return "後台已達預定時間並觸發測試推播，請檢查系統通知中心。";
+  }
+  return bgHint.value;
+});
 
 let bgPollTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -188,6 +226,7 @@ onUnmounted(() => {
     clearInterval(bgPollTimer);
     bgPollTimer = null;
   }
+  stopBgTestCountdown();
 });
 
 async function syncBgSettings() {
@@ -247,11 +286,17 @@ async function handleDisableBgWebPush() {
 async function handleSendBgTestPush() {
   bgError.value = "";
   bgHint.value = "";
+  bgTestSendAtMs.value = null;
+  stopBgTestCountdown();
   bgActionBusy.value = true;
   try {
     await syncBgSettings();
-    const res = await sendBgTestPush();
-    bgHint.value = `已由後台送出 Web Push：成功 ${res.pushSent} 台 / 失敗 ${res.pushFailed} 台${res.webhookSent ? "（Webhook 已送出）" : ""}`;
+    const res = await sendBgTestPush(30);
+    if (res.scheduled && res.sendAtMs) {
+      startBgTestCountdown(res.sendAtMs);
+    } else {
+      bgHint.value = `已由後台送出 Web Push：成功 ${res.pushSent ?? 0} 台 / 失敗 ${res.pushFailed ?? 0} 台${res.webhookSent ? "（Webhook 已送出）" : ""}`;
+    }
   } catch (err) {
     bgError.value = err instanceof Error ? err.message : String(err);
   } finally {
@@ -444,7 +489,7 @@ function countdownText(task: WatchTask): string {
             :loading="bgActionBusy"
             @click="handleSendBgTestPush"
           >
-            測試關頁推播
+            {{ bgTestCountdownSec > 0 ? `測試推播倒數 ${bgTestCountdownSec}s` : "測試關頁推播 (30秒後)" }}
           </v-btn>
         </div>
       </div>
@@ -475,8 +520,8 @@ function countdownText(task: WatchTask): string {
       <v-alert v-if="!bgOnline" type="info" variant="tonal" density="compact" class="mt-3 text-body-2">
         若要體驗「關掉網頁分頁也能通知」，請在終端機執行 <code>cd TRA-Redesign &amp;&amp; pnpm server</code>（開發模式）或 <code>pnpm build &amp;&amp; pnpm start</code>（正式版單埠啟動），接著點選「偵測後台」與「啟用關頁推播」。
       </v-alert>
-      <v-alert v-if="bgHint" type="success" variant="tonal" density="compact" class="mt-3" closable @click:close="bgHint = ''">
-        {{ bgHint }}
+      <v-alert v-if="bgDisplayHint" type="success" variant="tonal" density="compact" class="mt-3" closable @click:close="bgHint = ''; bgTestSendAtMs = null; stopBgTestCountdown()">
+        {{ bgDisplayHint }}
       </v-alert>
       <v-alert v-if="bgError" type="error" variant="tonal" density="compact" class="mt-3" closable @click:close="bgError = ''">
         {{ bgError }}
