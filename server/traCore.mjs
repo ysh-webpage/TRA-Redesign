@@ -11,6 +11,83 @@ export const APP_VERSION = "2.2.6-756";
 export const CODE_SALT = "eeit8910venom";
 export const SUPPORTED_HASH_ALGOS = ["sha256", "md5", "sha1", "sha512"];
 export const PRE_DEPARTURE_REMOVE_MS = 3 * 60 * 1000;
+export const MAX_QRYSEAT_WINDOW_MINUTES = 479;
+
+function parseClockMinutes(timeStr) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(timeStr || "").trim());
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return hh * 60 + mm;
+}
+
+function formatClockMinutes(totalMin) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.floor(totalMin)));
+  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+}
+
+export function splitTimeRangeIntoChunks(
+  startTime = "00:00",
+  endTime = "23:59",
+  maxWindowMinutes = MAX_QRYSEAT_WINDOW_MINUTES,
+) {
+  const startMin = parseClockMinutes(startTime);
+  const endMin = parseClockMinutes(endTime);
+  if (startMin === null || endMin === null || endMin < startMin) {
+    return [{ startTime, endTime }];
+  }
+  const span = Math.max(1, Math.floor(maxWindowMinutes));
+  const chunks = [];
+  let cursor = startMin;
+  while (cursor <= endMin) {
+    const chunkEnd = Math.min(endMin, cursor + span);
+    chunks.push({
+      startTime: formatClockMinutes(cursor),
+      endTime: formatClockMinutes(chunkEnd),
+    });
+    if (chunkEnd >= endMin) break;
+    cursor = chunkEnd + 1;
+  }
+  return chunks;
+}
+
+export function filterAndMergeSeatRows(
+  rowLists,
+  targetDate,
+  startTime = "00:00",
+  endTime = "23:59",
+  enforceTimeWindow = true,
+) {
+  const startMin = parseClockMinutes(startTime);
+  const endMin = parseClockMinutes(endTime);
+  const seen = new Map();
+
+  for (const list of rowLists) {
+    if (!Array.isArray(list)) continue;
+    for (const row of list) {
+      if (!row || typeof row !== "object") continue;
+      const rowStart = String(row.startTime ?? "").trim();
+      if (enforceTimeWindow && startMin !== null && endMin !== null && endMin >= startMin && rowStart) {
+        const fullMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})/.exec(rowStart);
+        const clockOnly = fullMatch ? fullMatch[2] : rowStart;
+        const rowDate = fullMatch ? fullMatch[1] : "";
+        const rowMin = parseClockMinutes(clockOnly);
+        if (rowMin !== null && (!rowDate || rowDate === targetDate)) {
+          if (rowMin < startMin || rowMin > endMin) continue;
+        }
+      }
+      const key = `${String(row.trainNo ?? "").trim()}|${rowStart}|${String(row.arriveTime ?? "").trim()}`;
+      if (!seen.has(key)) seen.set(key, row);
+    }
+  }
+
+  return Array.from(seen.values()).sort((a, b) =>
+    String(a.startTime ?? "").localeCompare(String(b.startTime ?? "")),
+  );
+}
 
 export function parseTaipeiDateTimeMs(dateStr, timeStr = "23:59") {
   const d = parseDateStr(String(dateStr));
@@ -526,37 +603,70 @@ export async function executeServerWatchCheck(task, config = {}, now = new Date(
   const startTime = task.startTime || "00:00";
   const endTime = task.endTime || "23:59";
   const endpoint = useTrainNo ? "pts131/qryseat/trnno" : "pts131/qryseat/time";
+  const chunks = splitTimeRangeIntoChunks(startTime, endTime);
 
-  const item = {
-    packages: "",
-    queryType: useTrainNo ? "trainNo" : "trnClass",
-    tktNorOrderCnt: task.ticketCount ?? 1,
-    bicycleCnt: task.bicycleCount ?? 0,
-    parentChildCnt: 0,
-    wheelChairCnt: 0,
-    isChgSeat: false,
-    favSeat: task.favSeat || "NONE",
-    custIdType: "PERSON_ID",
-    customerId: "",
-    trnClassCodes: [],
-    queryByStartTime: true,
-    orderEarlyBirdTrn: false,
-    trainType: task.trainType || "NORMAL",
-    scheduleNo: 1,
-    startStaCode: task.fromStation,
-    endStaCode: task.toStation,
-    startDateTime: `${task.date} ${startTime}:00`,
-    endDateTime: `${task.date} ${endTime}:59`,
-    nonReservedSeat: false,
-    trnDirection: "",
-    pageIndex: 0,
+  const buildItem = (chunkStart, chunkEnd) => {
+    const item = {
+      packages: "",
+      queryType: useTrainNo ? "trainNo" : "trnClass",
+      tktNorOrderCnt: task.ticketCount ?? 1,
+      bicycleCnt: task.bicycleCount ?? 0,
+      parentChildCnt: 0,
+      wheelChairCnt: 0,
+      isChgSeat: false,
+      favSeat: task.favSeat || "NONE",
+      custIdType: "PERSON_ID",
+      customerId: "",
+      trnClassCodes: [],
+      queryByStartTime: true,
+      orderEarlyBirdTrn: false,
+      trainType: task.trainType || "NORMAL",
+      scheduleNo: 1,
+      startStaCode: task.fromStation,
+      endStaCode: task.toStation,
+      startDateTime: `${task.date} ${chunkStart}:00`,
+      endDateTime: `${task.date} ${chunkEnd}:59`,
+      nonReservedSeat: false,
+      trnDirection: "",
+      pageIndex: 0,
+    };
+    if (useTrainNo) {
+      item.staStartDate = `${task.date} ${chunkStart}:00`;
+      item.trainNos = trainNos;
+    }
+    return item;
   };
-  if (useTrainNo) {
-    item.staStartDate = `${task.date} ${startTime}:00`;
-    item.trainNos = trainNos;
+
+  let rawResp;
+  if (chunks.length === 1) {
+    const single = await traPost(endpoint, [buildItem(chunks[0].startTime, chunks[0].endTime)], config);
+    rawResp = {
+      ...single,
+      data: filterAndMergeSeatRows([single?.data], task.date, startTime, endTime, true),
+    };
+  } else {
+    const rowLists = [];
+    let successCount = 0;
+    let firstErr = null;
+    for (const chunk of chunks) {
+      try {
+        const resp = await traPost(endpoint, [buildItem(chunk.startTime, chunk.endTime)], config);
+        successCount += 1;
+        rowLists.push(resp?.data);
+      } catch (err) {
+        if (firstErr === null) firstErr = err;
+      }
+    }
+    if (successCount === 0 && firstErr !== null) {
+      throw firstErr;
+    }
+    rawResp = {
+      status: 0,
+      message: "OK",
+      data: filterAndMergeSeatRows(rowLists, task.date, startTime, endTime, true),
+    };
   }
 
-  const rawResp = await traPost(endpoint, [item], config);
   if (useTrainNo && resolvedDepartureAtMs === null) {
     const depMs = extractLatestDepartureMsFromQrySeat(rawResp?.data, trainNos, task.date);
     if (depMs !== null) {

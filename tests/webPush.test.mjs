@@ -595,4 +595,60 @@ describe("background watcher HTTP server", () => {
     });
     expect(adminDel.status).toBe(200);
   });
+
+  it("splits server watch checks >8h into <=8h API slices and enforces endTime", async () => {
+    const { executeServerWatchCheck } = await import("../server/traCore.mjs");
+    const tomorrowStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
+
+    const windows = [];
+    const res = await executeServerWatchCheck(
+      {
+        fromStation: "1000",
+        toStation: "4400",
+        date: tomorrowStr,
+        startTime: "00:00",
+        endTime: "18:00",
+        trainNos: [],
+        ticketCount: 1,
+      },
+      {
+        skipDateCheck: true,
+        fetchImpl: async (url, init) => {
+          const body = JSON.parse(init.body)[0];
+          windows.push({
+            start: body.startDateTime.slice(-8, -3),
+            end: body.endDateTime.slice(-8, -3),
+          });
+          if (String(url).includes("/pts131/qryseat/")) {
+            if (body.startDateTime.endsWith(" 16:00:00")) {
+              return new Response(
+                JSON.stringify({
+                  status: 0,
+                  data: [
+                    { trainNo: "145", startTime: `${tomorrowStr} 17:30`, arriveTime: `${tomorrowStr} 21:00`, isHaveSeat: true },
+                    { trainNo: "199", startTime: `${tomorrowStr} 19:00`, arriveTime: `${tomorrowStr} 22:30`, isHaveSeat: true },
+                  ],
+                }),
+                { status: 200 },
+              );
+            }
+          }
+          return new Response(JSON.stringify({ status: 0, data: [] }), { status: 200 });
+        },
+      },
+    );
+
+    expect(windows).toEqual([
+      { start: "00:00", end: "07:59" },
+      { start: "08:00", end: "15:59" },
+      { start: "16:00", end: "18:00" },
+    ]);
+    expect(res.outcome).toBe("found");
+    expect(res.matched.map((m) => m.trainNo)).toEqual(["145"]);
+  });
 });

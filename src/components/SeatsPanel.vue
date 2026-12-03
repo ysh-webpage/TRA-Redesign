@@ -159,7 +159,7 @@ watch(
   <v-card class="pa-4">
     <div class="text-h6 font-weight-bold mb-1">剩餘座位與可訂車次查詢</div>
     <div class="text-body-2 text-medium-emphasis mb-4">
-      自動切換 <code>pts131/qryseat/time</code>（依時段）與 <code>pts131/qryseat/trnno</code>（指定車次），顯示有無座位、站票、早鳥／大學生具體折數與估算票價。
+      自動切換 <code>pts131/qryseat/time</code>（依時段）與 <code>pts131/qryseat/trnno</code>（指定車次）；因台鐵單次 API 限查 8 小時，超過 8 小時會自動分段查詢合併，並嚴格依結束時間篩選。
     </div>
 
     <v-row dense class="align-center">

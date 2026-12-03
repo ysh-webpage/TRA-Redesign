@@ -90,6 +90,94 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+// TRA `pts131/qryseat/*` only returns up to 8 hours per request.
+export const MAX_QRYSEAT_WINDOW_MINUTES = 479;
+
+function parseClockMinutes(timeStr: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(timeStr.trim());
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return hh * 60 + mm;
+}
+
+function formatClockMinutes(totalMin: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.floor(totalMin)));
+  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+}
+
+/** Split `[startTime, endTime]` into contiguous chunks of at most ~8 hours. */
+export function splitTimeRangeIntoChunks(
+  startTime = "00:00",
+  endTime = "23:59",
+  maxWindowMinutes = MAX_QRYSEAT_WINDOW_MINUTES,
+): Array<{ startTime: string; endTime: string }> {
+  const startMin = parseClockMinutes(startTime);
+  const endMin = parseClockMinutes(endTime);
+  if (startMin === null || endMin === null || endMin < startMin) {
+    return [{ startTime, endTime }];
+  }
+  const span = Math.max(1, Math.floor(maxWindowMinutes));
+  const chunks: Array<{ startTime: string; endTime: string }> = [];
+  let cursor = startMin;
+  while (cursor <= endMin) {
+    const chunkEnd = Math.min(endMin, cursor + span);
+    chunks.push({
+      startTime: formatClockMinutes(cursor),
+      endTime: formatClockMinutes(chunkEnd),
+    });
+    if (chunkEnd >= endMin) break;
+    cursor = chunkEnd + 1;
+  }
+  return chunks;
+}
+
+/** Merge seat rows across time chunks, deduplicate trains, and enforce `[startTime, endTime]`. */
+export function filterAndMergeSeatRows(
+  rowLists: unknown[],
+  targetDate: string,
+  startTime = "00:00",
+  endTime = "23:59",
+  enforceTimeWindow = true,
+): Record<string, unknown>[] {
+  const startMin = parseClockMinutes(startTime);
+  const endMin = parseClockMinutes(endTime);
+  const seen = new Map<string, Record<string, unknown>>();
+
+  for (const list of rowLists) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list) {
+      if (!raw || typeof raw !== "object") continue;
+      const row = raw as Record<string, unknown>;
+      const rowStart = String(row.startTime ?? "").trim();
+
+      if (enforceTimeWindow && startMin !== null && endMin !== null && endMin >= startMin && rowStart) {
+        const fullMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})/.exec(rowStart);
+        const clockOnly = fullMatch ? fullMatch[2] : rowStart;
+        const rowDate = fullMatch ? fullMatch[1] : "";
+        const rowMin = parseClockMinutes(clockOnly);
+        if (rowMin !== null && (!rowDate || rowDate === targetDate)) {
+          if (rowMin < startMin || rowMin > endMin) {
+            continue;
+          }
+        }
+      }
+
+      const key = `${String(row.trainNo ?? "").trim()}|${rowStart}|${String(row.arriveTime ?? "").trim()}`;
+      if (!seen.has(key)) {
+        seen.set(key, row);
+      }
+    }
+  }
+
+  return Array.from(seen.values()).sort((a, b) =>
+    String(a.startTime ?? "").localeCompare(String(b.startTime ?? "")),
+  );
+}
+
 export function formatTaipeiTimestamp(now = new Date()): string {
   const p = taipeiParts(now);
   return `${p.year}${pad2(p.month)}${pad2(p.day)}${pad2(p.hour)}${pad2(p.minute)}${pad2(p.second)}`;
@@ -491,44 +579,109 @@ export class TraClient {
     });
   }
 
-  querySeats(params: SeatsParams): Promise<Record<string, unknown>> {
+  async querySeats(params: SeatsParams): Promise<Record<string, unknown>> {
     const trainNos = params.trainNos?.filter(Boolean) ?? [];
     const useTrainNo = trainNos.length > 0;
     const startTime = params.startTime ?? "00:00";
     const endTime = params.endTime ?? "23:59";
+    const queryByStartTime = params.queryByStartTime ?? true;
     const endpoint = useTrainNo ? "pts131/qryseat/trnno" : "pts131/qryseat/time";
+    const chunks = splitTimeRangeIntoChunks(startTime, endTime);
 
-    const item: Record<string, unknown> = {
-      packages: "",
-      queryType: useTrainNo ? "trainNo" : "trnClass",
-      tktNorOrderCnt: params.ticketCount ?? 1,
-      bicycleCnt: params.bicycleCount ?? 0,
-      parentChildCnt: params.parentChildCount ?? 0,
-      wheelChairCnt: params.wheelchairCount ?? 0,
-      isChgSeat: params.chgSeat ?? false,
-      favSeat: params.favSeat ?? "NONE",
-      custIdType: params.custIdType ?? "PERSON_ID",
-      customerId: params.customerId ?? "",
-      trnClassCodes: params.trnClassCodes ?? [],
-      queryByStartTime: params.queryByStartTime ?? true,
-      orderEarlyBirdTrn: params.orderEarlyBird ?? false,
-      trainType: params.trainType ?? "NORMAL",
-      scheduleNo: 1,
-      startStaCode: params.startStation,
-      endStaCode: params.endStation,
-      startDateTime: `${params.date} ${startTime}:00`,
-      endDateTime: `${params.date} ${endTime}:59`,
-      nonReservedSeat: params.nonReservedSeat ?? false,
-      trnDirection: "",
-      pageIndex: params.pageIndex ?? 0,
+    const buildItem = (chunkStart: string, chunkEnd: string): Record<string, unknown> => {
+      const item: Record<string, unknown> = {
+        packages: "",
+        queryType: useTrainNo ? "trainNo" : "trnClass",
+        tktNorOrderCnt: params.ticketCount ?? 1,
+        bicycleCnt: params.bicycleCount ?? 0,
+        parentChildCnt: params.parentChildCount ?? 0,
+        wheelChairCnt: params.wheelchairCount ?? 0,
+        isChgSeat: params.chgSeat ?? false,
+        favSeat: params.favSeat ?? "NONE",
+        custIdType: params.custIdType ?? "PERSON_ID",
+        customerId: params.customerId ?? "",
+        trnClassCodes: params.trnClassCodes ?? [],
+        queryByStartTime,
+        orderEarlyBirdTrn: params.orderEarlyBird ?? false,
+        trainType: params.trainType ?? "NORMAL",
+        scheduleNo: 1,
+        startStaCode: params.startStation,
+        endStaCode: params.endStation,
+        startDateTime: `${params.date} ${chunkStart}:00`,
+        endDateTime: `${params.date} ${chunkEnd}:59`,
+        nonReservedSeat: params.nonReservedSeat ?? false,
+        trnDirection: "",
+        pageIndex: params.pageIndex ?? 0,
+      };
+      if (useTrainNo) {
+        item.staStartDate = `${params.date} ${chunkStart}:00`;
+        item.trainNos = trainNos;
+      }
+      return item;
     };
 
-    if (useTrainNo) {
-      item.staStartDate = `${params.date} ${startTime}:00`;
-      item.trainNos = trainNos;
+    if (this.dryRun) {
+      const firstResp = await this.post(endpoint, [buildItem(chunks[0].startTime, chunks[0].endTime)]);
+      return chunks.length > 1 ? { ...firstResp, chunks } : firstResp;
     }
 
-    return this.post(endpoint, [item]);
+    if (chunks.length === 1) {
+      const resp = await this.post(endpoint, [buildItem(chunks[0].startTime, chunks[0].endTime)]);
+      return {
+        ...resp,
+        data: filterAndMergeSeatRows([resp.data], params.date, startTime, endTime, queryByStartTime),
+      };
+    }
+
+    const rowLists: unknown[] = [];
+    const chunkSummaries: Array<{
+      startTime: string;
+      endTime: string;
+      ok: boolean;
+      count: number;
+      error?: string;
+    }> = [];
+    let successCount = 0;
+    let firstError: unknown = null;
+    let lastStatus: unknown = 0;
+    let lastMessage: unknown = "OK";
+
+    for (const chunk of chunks) {
+      try {
+        const resp = await this.post(endpoint, [buildItem(chunk.startTime, chunk.endTime)]);
+        successCount += 1;
+        lastStatus = resp.status ?? 0;
+        lastMessage = resp.message ?? "OK";
+        const rows = Array.isArray(resp.data) ? resp.data : [];
+        rowLists.push(rows);
+        chunkSummaries.push({
+          startTime: chunk.startTime,
+          endTime: chunk.endTime,
+          ok: true,
+          count: rows.length,
+        });
+      } catch (err) {
+        if (firstError === null) firstError = err;
+        chunkSummaries.push({
+          startTime: chunk.startTime,
+          endTime: chunk.endTime,
+          ok: false,
+          count: 0,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    if (successCount === 0 && firstError !== null) {
+      throw firstError;
+    }
+
+    return {
+      status: lastStatus,
+      message: lastMessage,
+      data: filterAndMergeSeatRows(rowLists, params.date, startTime, endTime, queryByStartTime),
+      chunks: chunkSummaries,
+    };
   }
 
   queryDiscountInfo(params: DiscountParams): Promise<Record<string, unknown>> {

@@ -3,11 +3,13 @@ import { computeCode, md5Hex } from "@/lib/crypto";
 import { extractDiscountMapTags, extractSeatDiscountTags } from "@/lib/discounts";
 import { resolveStation, searchStations } from "@/lib/stations";
 import {
+  TraApiError,
   TraClient,
   buildHeaders,
   evaluateSaleDate,
   extractSaleWindow,
   formatDiscountZh,
+  splitTimeRangeIntoChunks,
 } from "@/lib/traClient";
 
 describe("stations catalog", () => {
@@ -84,6 +86,8 @@ describe("TraClient endpoints and sale date rules", () => {
       startStation: "1000",
       endStation: "7000",
       date: "2026-12-10",
+      startTime: "08:00",
+      endTime: "12:00",
       ticketCount: 2,
     });
     expect(requests[2].url).toBe("https://www.trc.com.tw/tra-tip-web/ptr/pts131/qryseat/time");
@@ -93,12 +97,14 @@ describe("TraClient endpoints and sale date rules", () => {
       startStation: "1000",
       endStation: "7000",
       date: "2026-12-10",
+      startTime: "08:00",
+      endTime: "12:00",
       trainNos: ["408", "410"],
       ticketCount: 2,
     });
     expect(requests[3].url).toBe("https://www.trc.com.tw/tra-tip-web/ptr/pts131/qryseat/trnno");
     expect(requests[3].body[0].queryType).toBe("trainNo");
-    expect(requests[3].body[0].staStartDate).toBe("2026-12-10 00:00:00");
+    expect(requests[3].body[0].staStartDate).toBe("2026-12-10 08:00:00");
 
     await client.queryDiscountInfo({
       trainNo: "123",
@@ -110,6 +116,80 @@ describe("TraClient endpoints and sale date rules", () => {
     expect(requests[4].body.mile).toBe(400);
     expect(requests[4].body.seatKindCode).toBe(0);
     expect(requests[4].body.trnDate).toBe("2026-12-10 00:00:00");
+  });
+
+  it("splits >8h seat queries into contiguous windows, dedupes results, and enforces endTime", async () => {
+    expect(splitTimeRangeIntoChunks("08:00", "12:00")).toEqual([
+      { startTime: "08:00", endTime: "12:00" },
+    ]);
+    expect(splitTimeRangeIntoChunks("00:00", "23:59")).toEqual([
+      { startTime: "00:00", endTime: "07:59" },
+      { startTime: "08:00", endTime: "15:59" },
+      { startTime: "16:00", endTime: "23:59" },
+    ]);
+
+    const chunkCalls: Array<{ start: string; end: string }> = [];
+    const client = new TraClient({
+      baseUrl: "https://www.trc.com.tw/tra-tip-web/ptr",
+      transport: async (_url, _headers, bodyStr) => {
+        const item = JSON.parse(bodyStr)[0];
+        chunkCalls.push({
+          start: item.startDateTime.slice(-8, -3),
+          end: item.endDateTime.slice(-8, -3),
+        });
+        if (item.startDateTime.endsWith(" 00:00:00")) {
+          // Simulate TRA returning status != 0 when a chunk has no trains
+          throw new TraApiError("查無車次", 1);
+        }
+        if (item.startDateTime.endsWith(" 08:00:00")) {
+          return {
+            status: 0,
+            data: [
+              { trainNo: "123", startTime: "2026-12-10 09:00", arriveTime: "2026-12-10 13:00" },
+              { trainNo: "125", startTime: "2026-12-10 15:30", arriveTime: "2026-12-10 19:30" },
+            ],
+          };
+        }
+        return {
+          status: 0,
+          data: [
+            // Duplicate train plus one past endTime (20:30 > 18:00)
+            { trainNo: "125", startTime: "2026-12-10 15:30", arriveTime: "2026-12-10 19:30" },
+            { trainNo: "145", startTime: "2026-12-10 17:30", arriveTime: "2026-12-10 21:30" },
+            { trainNo: "155", startTime: "2026-12-10 20:30", arriveTime: "2026-12-10 23:50" },
+          ],
+        };
+      },
+    });
+
+    const resp = await client.querySeats({
+      startStation: "1000",
+      endStation: "4400",
+      date: "2026-12-10",
+      startTime: "00:00",
+      endTime: "18:00",
+    });
+
+    expect(chunkCalls).toEqual([
+      { start: "00:00", end: "07:59" },
+      { start: "08:00", end: "15:59" },
+      { start: "16:00", end: "18:00" },
+    ]);
+    expect((resp.data as Array<{ trainNo: string }>).map((r) => r.trainNo)).toEqual([
+      "123",
+      "125",
+      "145",
+    ]);
+
+    // Single chunk <= 8h also trims trains exceeding endTime if TRA ignores endDateTime
+    const narrowResp = await client.querySeats({
+      startStation: "1000",
+      endStation: "4400",
+      date: "2026-12-10",
+      startTime: "08:00",
+      endTime: "10:00",
+    });
+    expect((narrowResp.data as Array<{ trainNo: string }>).map((r) => r.trainNo)).toEqual(["123"]);
   });
 
   it("extracts sale window and checks purchasable dates", () => {
