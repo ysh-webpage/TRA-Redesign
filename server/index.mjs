@@ -830,7 +830,7 @@ const isEntrypoint =
   process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isEntrypoint) {
-  const port = Number(process.env.PORT) || 5173;
+  const port = Number(process.env.PORT) || 7241;
   const host = process.env.HOST || "127.0.0.1";
   const instance = createBgWatcherServer();
   instance.server.listen(port, host, () => {
