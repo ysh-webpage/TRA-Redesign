@@ -37,6 +37,8 @@ const {
   notifyPermission,
   soundEnabled,
   nowMs,
+  authSession,
+  hasPermission,
   addWatchTask,
   toggleWatchTask,
   removeWatchTask,
@@ -62,6 +64,8 @@ const bgHint = ref("");
 const bgError = ref("");
 const webhookUrl = ref("");
 const useBgServer = ref(true);
+const canCreateWatcher = computed(() => hasPermission("watcher:create"));
+const canSubscribePush = computed(() => hasPermission("push:subscribe"));
 const bgTestSendAtMs = ref<number | null>(null);
 const bgTestNowMs = ref(Date.now());
 let bgTestCountdownTimer: ReturnType<typeof setInterval> | null = null;
@@ -441,6 +445,19 @@ function countdownText(task: WatchTask): string {
   <div class="d-flex flex-column ga-4">
     <!-- Closed-Tab Background Web Push Card -->
     <v-card class="pa-4" border>
+      <v-alert
+        v-if="authSession.authenticated && (!canCreateWatcher || !canSubscribePush)"
+        type="warning"
+        variant="tonal"
+        density="compact"
+        class="mb-3"
+      >
+        目前帳號權限限制：
+        <span v-if="!canCreateWatcher">「建立/控制後台盯票 (`watcher:create`)」</span>
+        <span v-if="!canCreateWatcher && !canSubscribePush">與</span>
+        <span v-if="!canSubscribePush">「訂閱 Web Push 推播 (`push:subscribe`)」</span>
+        尚未開啟，請洽管理員調整權限。
+      </v-alert>
       <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-3">
         <div class="d-flex align-center ga-3">
           <v-avatar :color="bgOnline ? 'success' : 'warning'" variant="tonal" size="42">
@@ -477,6 +494,7 @@ function countdownText(task: WatchTask): string {
             color="primary"
             prepend-icon="ua:notification3"
             :loading="bgActionBusy"
+            :disabled="!canSubscribePush"
             @click="handleEnableBgWebPush"
           >
             啟用關頁推播 (Web Push)
@@ -690,6 +708,7 @@ function countdownText(task: WatchTask): string {
             block
             size="large"
             prepend-icon="ua:radio"
+            :disabled="useBgServer && bgOnline && !canCreateWatcher"
             @click="handleStartWatch"
           >
             {{ useBgServer && bgOnline ? "啟動後台盯票" : "開始盯票" }}

@@ -10,6 +10,7 @@ import StationsPanel from "@/components/StationsPanel.vue";
 import TicketWatcherPanel from "@/components/TicketWatcherPanel.vue";
 import TimetablePanel from "@/components/TimetablePanel.vue";
 import TrainNoPanel from "@/components/TrainNoPanel.vue";
+import UserAuthCard from "@/components/UserAuthCard.vue";
 import { useTraApp } from "@/composables/useTraApp";
 import { SUPPORTED_HASH_ALGOS } from "@/lib/crypto";
 import { getStationName } from "@/lib/stations";
@@ -18,6 +19,9 @@ import { DIRECT_BASE_URL, PROXY_BASE_URL } from "@/lib/traClient";
 const theme = useTheme();
 const {
   settings,
+  authSession,
+  refreshAuthSession,
+  signOutUser,
   sharedQuery,
   latestSaleWindow,
   activeWatchCount,
@@ -31,6 +35,7 @@ const activeTab = ref<
 >("timetable");
 const settingsDrawer = ref(false);
 const pwaDialog = ref(false);
+const loginDialog = ref(false);
 
 function detectAdminRoute(): boolean {
   if (typeof window === "undefined") return false;
@@ -57,7 +62,23 @@ function exitAdminRoute() {
 onMounted(() => {
   window.addEventListener("popstate", syncAdminRoute);
   window.addEventListener("hashchange", syncAdminRoute);
+  void refreshAuthSession();
 });
+
+function openAdminRoute() {
+  if (typeof window !== "undefined") {
+    window.history.pushState({}, "", "/admin");
+  }
+  isAdminRoute.value = true;
+}
+
+const serviceBlockedByLogin = computed(
+  () =>
+    !isAdminRoute.value &&
+    authSession.backendAvailable &&
+    authSession.accessMode === "authenticated_only" &&
+    !authSession.authenticated,
+);
 
 onUnmounted(() => {
   window.removeEventListener("popstate", syncAdminRoute);
@@ -130,6 +151,33 @@ function toggleTheme() {
             @click="toggleTheme"
           />
           <v-btn
+            v-if="authSession.authenticated && authSession.user"
+            variant="tonal"
+            color="white"
+            size="small"
+            class="mr-1"
+            prepend-icon="ua:user"
+            @click="authSession.user.role === 'admin' ? openAdminRoute() : undefined"
+          >
+            {{ authSession.user.displayName }}
+          </v-btn>
+          <v-btn
+            v-if="authSession.authenticated"
+            icon="ua:logOut"
+            title="登出"
+            @click="signOutUser"
+          />
+          <v-btn
+            v-else-if="authSession.backendAvailable && (authSession.ssoEnabled || authSession.allowLocalLogin)"
+            prepend-icon="ua:logIn"
+            variant="tonal"
+            color="white"
+            @click="loginDialog = true"
+          >
+            登入
+          </v-btn>
+
+          <v-btn
             prepend-icon="ua:settings"
             variant="tonal"
             color="white"
@@ -140,7 +188,7 @@ function toggleTheme() {
         </div>
       </template>
 
-      <template v-if="!isAdminRoute" #extension>
+      <template v-if="!isAdminRoute && !serviceBlockedByLogin" #extension>
         <v-tabs v-model="activeTab" show-arrows bg-color="primary">
           <v-tab value="timetable" prepend-icon="ua:clock">班次時刻與優惠</v-tab>
           <v-tab value="seats" prepend-icon="ua:grid">剩餘座位</v-tab>
@@ -249,6 +297,14 @@ function toggleTheme() {
           <AdminPanel @exit-admin="exitAdminRoute" />
         </template>
 
+        <template v-else-if="serviceBlockedByLogin">
+          <div class="d-flex justify-center py-8">
+            <UserAuthCard
+              blocking-notice="管理員已將本服務設為「僅限已登入使用者存取」，請先登入後再使用查詢與盯票功能。"
+            />
+          </div>
+        </template>
+
         <template v-else>
           <v-card variant="tonal" color="primary" class="px-4 py-2 mb-4 d-flex flex-wrap align-center justify-space-between ga-2">
             <div class="d-flex flex-wrap align-center ga-2 text-body-2">
@@ -314,5 +370,9 @@ function toggleTheme() {
     </v-snackbar>
 
     <PwaInstallDialog v-model="pwaDialog" />
+
+    <v-dialog v-model="loginDialog" max-width="480">
+      <UserAuthCard show-close @logged-in="loginDialog = false" @close="loginDialog = false" />
+    </v-dialog>
   </v-app>
 </template>

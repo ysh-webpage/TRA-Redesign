@@ -35,6 +35,8 @@ import key from "react-useanimations/lib/key";
 import layout from "react-useanimations/lib/layout";
 import loading from "react-useanimations/lib/loading";
 import lock from "react-useanimations/lib/lock";
+import logIn from "react-useanimations/lib/logIn";
+import logOut from "react-useanimations/lib/logOut";
 import map from "react-useanimations/lib/map";
 import mapPin from "react-useanimations/lib/mapPin";
 import menu from "react-useanimations/lib/menu";
@@ -70,6 +72,9 @@ import sunrise from "react-useanimations/lib/sunrise";
 import tag from "react-useanimations/lib/tag";
 import trash2 from "react-useanimations/lib/trash2";
 import uploadCloud from "react-useanimations/lib/uploadCloud";
+import user from "react-useanimations/lib/user";
+import userPlus from "react-useanimations/lib/userPlus";
+import users from "react-useanimations/lib/users";
 import visibility from "react-useanimations/lib/visibility";
 import wifiOff from "react-useanimations/lib/wifiOff";
 import wind from "react-useanimations/lib/wind";
@@ -119,6 +124,8 @@ export const USE_ANIMATIONS_MAP = {
   layout,
   loading,
   lock,
+  logIn,
+  logOut,
   map,
   mapPin,
   menu,
@@ -154,6 +161,9 @@ export const USE_ANIMATIONS_MAP = {
   tag,
   trash2,
   uploadCloud,
+  user,
+  userPlus,
+  users,
   visibility,
   wifiOff,
   wind,

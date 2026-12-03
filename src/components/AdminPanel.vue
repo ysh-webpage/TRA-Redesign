@@ -6,10 +6,17 @@ import {
   adminDeleteBgTask,
   adminToggleBgTask,
   clearAdminLogs,
+  createAdminUser,
+  deleteAdminUser,
   getAdminOverview,
+  updateAdminAuthConfig,
   updateAdminConfig,
+  updateAdminUser,
   verifyAdminLogin,
   type AdminOverviewResponse,
+  type AuthUser,
+  type PermissionItem,
+  type PermissionKey,
 } from "@/lib/bgClient";
 import { getStationName } from "@/lib/stations";
 import type { WatchStatus, WatchTask } from "@/lib/watcher";
@@ -22,6 +29,8 @@ const {
   settings,
   watchTasks,
   watchLogs,
+  authSession,
+  refreshAuthSession,
   toggleWatchTask,
   removeWatchTask,
   runWatchCheckNow,
@@ -31,6 +40,8 @@ const {
 
 const loading = ref(false);
 const savingConfig = ref(false);
+const savingAuthConfig = ref(false);
+const savingUser = ref(false);
 const bgOnline = ref(false);
 const authRequired = ref(true);
 const authenticated = ref(false);
@@ -38,12 +49,42 @@ const adminPasswordInput = ref("");
 const adminPassword = ref("");
 const authError = ref("");
 
+const adminTab = ref<"overview" | "users" | "auth" | "logs">("overview");
 const adminOverview = ref<AdminOverviewResponse | null>(null);
 const minIntervalInput = ref<number>(settings.minWatchIntervalSec || 5);
 const autoRefresh = ref(true);
 
 const noticeMsg = ref("");
 const errorMsg = ref("");
+
+// Auth & SSO configuration form
+const authConfigDirty = ref(false);
+const accessModeInput = ref<"public" | "authenticated_only">("public");
+const allowLocalLoginInput = ref(true);
+const allowSelfRegisterInput = ref(false);
+const oidcEnabledInput = ref(false);
+const proxyHeaderEnabledInput = ref(false);
+const issuerUrlInput = ref("");
+const clientIdInput = ref("");
+const clientSecretInput = ref("");
+const clearClientSecretInput = ref(false);
+const redirectUriInput = ref("");
+const scopesInput = ref("openid profile email groups");
+const adminGroupInput = ref("authentik Admins");
+
+// User management state
+const userSearchKeyword = ref("");
+const userDialogOpen = ref(false);
+const userDialogMode = ref<"create" | "edit">("create");
+const editingUserId = ref("");
+const userFormUsername = ref("");
+const userFormDisplayName = ref("");
+const userFormEmail = ref("");
+const userFormPassword = ref("");
+const userFormRole = ref<"user" | "admin">("user");
+const userFormEnabled = ref(true);
+const userFormPermissions = ref<PermissionKey[]>(["query:use", "watcher:create", "push:subscribe"]);
+const userDialogError = ref("");
 
 // Filters
 const taskStatusFilter = ref<"all" | "active" | "paused" | "found" | "error">("all");
@@ -146,6 +187,209 @@ const activeTaskCount = computed(
   () => allTasks.value.filter(({ task }) => task.enabled).length,
 );
 
+const permissionCatalog = computed<PermissionItem[]>(() =>
+  adminOverview.value?.permissionCatalog?.length
+    ? adminOverview.value.permissionCatalog
+    : [
+        { key: "query:use", label: "使用前台查詢功能" },
+        { key: "watcher:create", label: "建立與操作盯票任務" },
+        { key: "push:subscribe", label: "訂閱 Web Push 關頁通知" },
+        { key: "admin:access", label: "存取管理員控制台" },
+      ],
+);
+
+const managedUsers = computed<AuthUser[]>(() => adminOverview.value?.users ?? []);
+
+const filteredUsers = computed<AuthUser[]>(() => {
+  const kw = userSearchKeyword.value.trim().toLowerCase();
+  if (!kw) return managedUsers.value;
+  return managedUsers.value.filter((u) => {
+    const hay = `${u.username} ${u.displayName} ${u.email} ${u.provider} ${u.role} ${u.groups.join(" ")}`.toLowerCase();
+    return hay.includes(kw);
+  });
+});
+
+const defaultCallbackUrl = computed(() =>
+  typeof window !== "undefined" ? `${window.location.origin}/api/auth/callback` : "/api/auth/callback",
+);
+
+function syncAuthConfigForm(cfg: AdminOverviewResponse["authConfig"] | undefined) {
+  if (!cfg) return;
+  accessModeInput.value = cfg.accessMode;
+  allowLocalLoginInput.value = cfg.allowLocalLogin;
+  allowSelfRegisterInput.value = cfg.allowSelfRegister;
+  oidcEnabledInput.value = cfg.oidcEnabled;
+  proxyHeaderEnabledInput.value = cfg.proxyHeaderEnabled;
+  issuerUrlInput.value = cfg.issuerUrl;
+  clientIdInput.value = cfg.clientId;
+  clientSecretInput.value = "";
+  clearClientSecretInput.value = false;
+  redirectUriInput.value = cfg.redirectUri;
+  scopesInput.value = cfg.scopes || "openid profile email groups";
+  adminGroupInput.value = cfg.adminGroup || "authentik Admins";
+  authConfigDirty.value = false;
+}
+
+function permissionLabel(key: PermissionKey): string {
+  switch (key) {
+    case "query:use":
+      return "查詢";
+    case "watcher:create":
+      return "盯票";
+    case "push:subscribe":
+      return "推播";
+    case "admin:access":
+      return "管理員";
+    default:
+      return key;
+  }
+}
+
+function applyRoleDefaults(role: "user" | "admin") {
+  userFormRole.value = role;
+  userFormPermissions.value =
+    role === "admin"
+      ? ["query:use", "watcher:create", "push:subscribe", "admin:access"]
+      : ["query:use", "watcher:create", "push:subscribe"];
+}
+
+function openCreateUserDialog() {
+  userDialogMode.value = "create";
+  editingUserId.value = "";
+  userFormUsername.value = "";
+  userFormDisplayName.value = "";
+  userFormEmail.value = "";
+  userFormPassword.value = "";
+  userFormEnabled.value = true;
+  applyRoleDefaults("user");
+  userDialogError.value = "";
+  userDialogOpen.value = true;
+}
+
+function openEditUserDialog(user: AuthUser) {
+  userDialogMode.value = "edit";
+  editingUserId.value = user.id;
+  userFormUsername.value = user.username;
+  userFormDisplayName.value = user.displayName;
+  userFormEmail.value = user.email;
+  userFormPassword.value = "";
+  userFormRole.value = user.role;
+  userFormEnabled.value = user.enabled;
+  userFormPermissions.value = [...user.permissions];
+  userDialogError.value = "";
+  userDialogOpen.value = true;
+}
+
+async function handleSaveUserDialog() {
+  userDialogError.value = "";
+  errorMsg.value = "";
+  noticeMsg.value = "";
+  savingUser.value = true;
+  try {
+    if (userDialogMode.value === "create") {
+      await createAdminUser(
+        {
+          username: userFormUsername.value.trim(),
+          displayName: userFormDisplayName.value.trim(),
+          email: userFormEmail.value.trim(),
+          password: userFormPassword.value,
+          role: userFormRole.value,
+          permissions: userFormPermissions.value,
+          enabled: userFormEnabled.value,
+        },
+        adminPassword.value,
+      );
+      noticeMsg.value = `已建立使用者「${userFormUsername.value.trim()}」。`;
+    } else {
+      await updateAdminUser(
+        editingUserId.value,
+        {
+          displayName: userFormDisplayName.value.trim(),
+          email: userFormEmail.value.trim(),
+          role: userFormRole.value,
+          permissions: userFormPermissions.value,
+          enabled: userFormEnabled.value,
+          newPassword: userFormPassword.value ? userFormPassword.value : undefined,
+        },
+        adminPassword.value,
+      );
+      noticeMsg.value = `已更新使用者「${userFormUsername.value}」權限與設定。`;
+    }
+    userDialogOpen.value = false;
+    await refreshAdmin(true);
+    await refreshAuthSession();
+  } catch (err) {
+    userDialogError.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    savingUser.value = false;
+  }
+}
+
+async function handleQuickToggleUserEnabled(user: AuthUser) {
+  errorMsg.value = "";
+  noticeMsg.value = "";
+  try {
+    await updateAdminUser(user.id, { enabled: !user.enabled }, adminPassword.value);
+    noticeMsg.value = `已將「${user.username}」${!user.enabled ? "啟用" : "停用"}。`;
+    await refreshAdmin(true);
+    await refreshAuthSession();
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function handleDeleteUser(user: AuthUser) {
+  errorMsg.value = "";
+  noticeMsg.value = "";
+  try {
+    await deleteAdminUser(user.id, adminPassword.value);
+    noticeMsg.value = `已刪除使用者「${user.username}」。`;
+    await refreshAdmin(true);
+    await refreshAuthSession();
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function handleSaveAuthConfig() {
+  errorMsg.value = "";
+  noticeMsg.value = "";
+  savingAuthConfig.value = true;
+  try {
+    const res = await updateAdminAuthConfig(
+      {
+        accessMode: accessModeInput.value,
+        allowLocalLogin: allowLocalLoginInput.value,
+        allowSelfRegister: allowSelfRegisterInput.value,
+        oidcEnabled: oidcEnabledInput.value,
+        proxyHeaderEnabled: proxyHeaderEnabledInput.value,
+        issuerUrl: issuerUrlInput.value.trim(),
+        clientId: clientIdInput.value.trim(),
+        ...(clearClientSecretInput.value
+          ? { clearClientSecret: true }
+          : clientSecretInput.value.trim()
+            ? { clientSecret: clientSecretInput.value.trim() }
+            : {}),
+        redirectUri: redirectUriInput.value.trim(),
+        scopes: scopesInput.value.trim(),
+        adminGroup: adminGroupInput.value.trim(),
+      },
+      adminPassword.value,
+    );
+    syncAuthConfigForm(res.authConfig);
+    await refreshAdmin(true);
+    await refreshAuthSession();
+    noticeMsg.value =
+      res.authConfig.accessMode === "authenticated_only"
+        ? "已更新驗證設定：目前僅限已登入使用者存取服務。"
+        : "已更新驗證設定：目前已開放所有人存取服務。";
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    savingAuthConfig.value = false;
+  }
+}
+
 async function refreshAdmin(silent = false) {
   if (!silent) {
     loading.value = true;
@@ -161,9 +405,12 @@ async function refreshAdmin(silent = false) {
     if (!savingConfig.value) {
       minIntervalInput.value = overview.minWatchIntervalSec;
     }
+    if (!authConfigDirty.value && !savingAuthConfig.value) {
+      syncAuthConfigForm(overview.authConfig);
+    }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("密碼驗證")) {
+    if (msg.includes("密碼驗證") || msg.includes("管理員") || msg.includes("驗證")) {
       bgOnline.value = true;
       authRequired.value = true;
       authenticated.value = false;
@@ -340,7 +587,7 @@ onUnmounted(() => {
             </v-chip>
           </div>
           <div class="text-body-2 text-medium-emphasis">
-            管理系統最短盯票秒數限制、檢視與控制現有盯票任務，以及篩選後台與分頁執行日誌。
+            管理服務開放對象（公開或僅限登入者）、Authentik SSO、使用者與細項權限、最短盯票秒數限制與系統執行日誌。
           </div>
         </div>
 
@@ -431,6 +678,18 @@ onUnmounted(() => {
     </v-card>
 
     <template v-if="authenticated">
+    <v-card class="px-2">
+      <v-tabs v-model="adminTab" color="primary" show-arrows>
+        <v-tab value="overview" prepend-icon="ua:activity">總覽與盯票</v-tab>
+        <v-tab value="users" prepend-icon="ua:users">
+          使用者與權限 ({{ managedUsers.length }})
+        </v-tab>
+        <v-tab value="auth" prepend-icon="ua:key">SSO 與開放控制</v-tab>
+        <v-tab value="logs" prepend-icon="ua:fileText">系統 Log ({{ allLogs.length }})</v-tab>
+      </v-tabs>
+    </v-card>
+
+    <template v-if="adminTab === 'overview'">
     <!-- Summary KPI Cards -->
     <v-row dense>
       <v-col cols="6" sm="3">
@@ -442,23 +701,25 @@ onUnmounted(() => {
         </v-card>
       </v-col>
       <v-col cols="6" sm="3">
-        <v-card class="pa-4" variant="tonal" color="warning">
-          <div class="text-caption">最短盯票秒數限制</div>
-          <div class="text-h5 font-weight-bold mt-1">{{ effectiveMinInterval }} 秒</div>
+        <v-card class="pa-4" variant="tonal" :color="accessModeInput === 'authenticated_only' ? 'warning' : 'success'">
+          <div class="text-caption">服務開放模式</div>
+          <div class="text-h6 font-weight-bold mt-1">
+            {{ adminOverview?.authConfig?.accessMode === "authenticated_only" ? "僅限已登入者" : "公開開放" }}
+          </div>
         </v-card>
       </v-col>
       <v-col cols="6" sm="3">
-        <v-card class="pa-4" variant="tonal" color="success">
-          <div class="text-caption">Web Push 訂閱裝置</div>
+        <v-card class="pa-4" variant="tonal" color="info">
+          <div class="text-caption">已註冊使用者 / 訂閱裝置</div>
           <div class="text-h5 font-weight-bold mt-1">
-            {{ adminOverview?.health.subscriptionCount ?? 0 }} 台
+            {{ managedUsers.length }} 人 / {{ adminOverview?.health.subscriptionCount ?? 0 }} 台
           </div>
         </v-card>
       </v-col>
       <v-col cols="6" sm="3">
         <v-card class="pa-4" variant="tonal" color="secondary">
-          <div class="text-caption">累積執行日誌</div>
-          <div class="text-h5 font-weight-bold mt-1">{{ allLogs.length }} 筆</div>
+          <div class="text-caption">最短盯票 / 累積日誌</div>
+          <div class="text-h6 font-weight-bold mt-1">{{ effectiveMinInterval }} 秒 / {{ allLogs.length }} 筆</div>
         </v-card>
       </v-col>
     </v-row>
@@ -667,9 +928,324 @@ onUnmounted(() => {
         </div>
       </div>
     </v-card>
+    </template>
+
+    <!-- User & Permission Management -->
+    <v-card v-if="adminTab === 'users'" class="pa-4">
+      <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-3">
+        <div>
+          <div class="text-subtitle-1 font-weight-bold d-inline-flex align-center ga-1">
+            <v-icon color="primary">ua:users</v-icon>
+            使用者與權限管理
+          </div>
+          <div class="text-body-2 text-medium-emphasis">
+            管理透過 Authentik SSO 首次登入自動建立的帳號與本地帳號，可調整角色、單獨停用或細部指派功能權限。
+          </div>
+        </div>
+        <v-btn color="primary" prepend-icon="ua:userPlus" @click="openCreateUserDialog">
+          新增本地使用者
+        </v-btn>
+      </div>
+
+      <v-text-field
+        v-model="userSearchKeyword"
+        label="搜尋帳號、顯示名稱、Email、群組或來源"
+        prepend-inner-icon="ua:searchToX"
+        clearable
+        hide-details
+        class="mb-3"
+      />
+
+      <v-alert v-if="filteredUsers.length === 0" type="info" variant="tonal">
+        目前尚無符合條件的使用者紀錄（Authentik SSO 使用者於首次登入後會自動出現於此）。
+      </v-alert>
+
+      <div v-else>
+        <v-table density="compact" class="d-none d-md-block border rounded" hover>
+          <thead>
+            <tr>
+              <th>帳號 / 名稱</th>
+              <th>來源 / 群組</th>
+              <th>角色</th>
+              <th>狀態</th>
+              <th>細項權限</th>
+              <th>最後登入</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="user in filteredUsers" :key="user.id">
+              <td>
+                <div class="font-weight-bold">{{ user.displayName || user.username }}</div>
+                <div class="text-caption text-medium-emphasis">
+                  @{{ user.username }}<span v-if="user.email"> · {{ user.email }}</span>
+                </div>
+              </td>
+              <td>
+                <div class="d-flex flex-wrap ga-1 py-1">
+                  <v-chip
+                    size="x-small"
+                    :color="user.provider === 'authentik' ? 'info' : 'secondary'"
+                    variant="tonal"
+                  >
+                    {{ user.provider === "authentik" ? "Authentik SSO" : "本地帳號" }}
+                  </v-chip>
+                  <v-chip
+                    v-for="grp in user.groups.slice(0, 3)"
+                    :key="grp"
+                    size="x-small"
+                    variant="outlined"
+                  >
+                    {{ grp }}
+                  </v-chip>
+                </div>
+              </td>
+              <td>
+                <v-chip size="x-small" :color="user.role === 'admin' ? 'warning' : 'default'" variant="flat">
+                  {{ user.role === "admin" ? "管理員" : "一般用戶" }}
+                </v-chip>
+              </td>
+              <td>
+                <v-chip size="x-small" :color="user.enabled ? 'success' : 'error'" variant="tonal">
+                  {{ user.enabled ? "啟用中" : "已停用" }}
+                </v-chip>
+              </td>
+              <td>
+                <div class="d-flex flex-wrap ga-1 py-1">
+                  <v-chip
+                    v-for="perm in user.permissions"
+                    :key="perm"
+                    size="x-small"
+                    color="primary"
+                    variant="tonal"
+                  >
+                    {{ permissionLabel(perm) }}
+                  </v-chip>
+                </div>
+              </td>
+              <td class="text-caption text-medium-emphasis">
+                {{ user.lastLoginAt || "尚未登入" }}
+              </td>
+              <td>
+                <div class="d-flex flex-wrap ga-1 py-1">
+                  <v-btn size="x-small" variant="tonal" color="primary" prepend-icon="ua:edit" @click="openEditUserDialog(user)">
+                    權限
+                  </v-btn>
+                  <v-btn
+                    size="x-small"
+                    variant="tonal"
+                    :color="user.enabled ? 'warning' : 'success'"
+                    @click="handleQuickToggleUserEnabled(user)"
+                  >
+                    {{ user.enabled ? "停用" : "啟用" }}
+                  </v-btn>
+                  <v-btn size="x-small" variant="tonal" color="error" @click="handleDeleteUser(user)">
+                    刪除
+                  </v-btn>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </v-table>
+
+        <div class="d-md-none d-flex flex-column ga-3">
+          <v-card v-for="user in filteredUsers" :key="`m-${user.id}`" variant="outlined" class="pa-3">
+            <div class="d-flex align-center justify-space-between ga-2 mb-1">
+              <div class="font-weight-bold">{{ user.displayName || user.username }} (@{{ user.username }})</div>
+              <v-chip size="x-small" :color="user.enabled ? 'success' : 'error'" variant="tonal">
+                {{ user.enabled ? "啟用" : "停用" }}
+              </v-chip>
+            </div>
+            <div class="d-flex flex-wrap ga-1 mb-2">
+              <v-chip size="x-small" :color="user.provider === 'authentik' ? 'info' : 'secondary'" variant="tonal">
+                {{ user.provider === "authentik" ? "Authentik SSO" : "本地" }}
+              </v-chip>
+              <v-chip size="x-small" :color="user.role === 'admin' ? 'warning' : 'default'" variant="flat">
+                {{ user.role === "admin" ? "管理員" : "一般用戶" }}
+              </v-chip>
+              <v-chip v-for="perm in user.permissions" :key="perm" size="x-small" color="primary" variant="tonal">
+                {{ permissionLabel(perm) }}
+              </v-chip>
+            </div>
+            <div class="text-caption text-medium-emphasis mb-2">
+              最後登入：{{ user.lastLoginAt || "尚未登入" }}
+            </div>
+            <div class="d-flex flex-wrap ga-2">
+              <v-btn size="small" variant="tonal" color="primary" @click="openEditUserDialog(user)">編輯權限</v-btn>
+              <v-btn size="small" variant="tonal" :color="user.enabled ? 'warning' : 'success'" @click="handleQuickToggleUserEnabled(user)">
+                {{ user.enabled ? "停用" : "啟用" }}
+              </v-btn>
+              <v-btn size="small" variant="tonal" color="error" @click="handleDeleteUser(user)">刪除</v-btn>
+            </div>
+          </v-card>
+        </div>
+      </div>
+    </v-card>
+
+    <!-- Access Control & Authentik SSO Settings -->
+    <v-card v-if="adminTab === 'auth'" class="pa-4">
+      <div class="text-subtitle-1 font-weight-bold mb-1 d-inline-flex align-center ga-1">
+        <v-icon color="primary">ua:key</v-icon>
+        存取開放模式與 Authentik SSO 設定
+      </div>
+      <div class="text-body-2 text-medium-emphasis mb-4">
+        控制是否開放所有人使用或僅限已登入使用者，並設定 Authentik OAuth2 / OIDC 單一登入（SSO）。
+      </div>
+
+      <v-row dense>
+        <v-col cols="12" md="6">
+          <v-card variant="outlined" class="pa-3 h-100">
+            <div class="text-subtitle-2 font-weight-bold mb-2">1. 服務存取控制模式</div>
+            <v-radio-group
+              v-model="accessModeInput"
+              color="primary"
+              hide-details
+              @update:model-value="authConfigDirty = true"
+            >
+              <v-radio value="public">
+                <template #label>
+                  <div>
+                    <div class="font-weight-medium">所有人皆可使用服務（公開模式）</div>
+                    <div class="text-caption text-medium-emphasis">
+                      未登入訪客也能查票與建立盯票；已登入者仍享有專屬身分與權限管理。
+                    </div>
+                  </div>
+                </template>
+              </v-radio>
+              <v-radio value="authenticated_only" class="mt-2">
+                <template #label>
+                  <div>
+                    <div class="font-weight-medium">僅限已登入使用者（受保護模式）</div>
+                    <div class="text-caption text-medium-emphasis">
+                      未登入訪客將看到登入閘道（Authentik SSO 或本地帳號），無法存取查詢與盯票 API。
+                    </div>
+                  </div>
+                </template>
+              </v-radio>
+            </v-radio-group>
+
+            <v-divider class="my-3" />
+
+            <v-switch
+              v-model="allowLocalLoginInput"
+              color="primary"
+              density="compact"
+              hide-details
+              label="允許使用系統本地帳號密碼登入"
+              @update:model-value="authConfigDirty = true"
+            />
+            <v-switch
+              v-model="allowSelfRegisterInput"
+              color="primary"
+              density="compact"
+              hide-details
+              label="開放訪客自行註冊本地帳號（否則僅能由管理員建立或 SSO 登入）"
+              @update:model-value="authConfigDirty = true"
+            />
+          </v-card>
+        </v-col>
+
+        <v-col cols="12" md="6">
+          <v-card variant="outlined" class="pa-3 h-100">
+            <div class="text-subtitle-2 font-weight-bold mb-2">2. Authentik OIDC / Forward-Auth 設定</div>
+            <v-switch
+              v-model="oidcEnabledInput"
+              color="primary"
+              density="compact"
+              hide-details
+              label="啟用 Authentik OIDC 登入（Authorization Code + PKCE）"
+              @update:model-value="authConfigDirty = true"
+            />
+            <v-switch
+              v-model="proxyHeaderEnabledInput"
+              color="info"
+              density="compact"
+              hide-details
+              label="信任 Authentik Forward-Auth Proxy Headers (X-authentik-*)"
+              @update:model-value="authConfigDirty = true"
+            />
+
+            <v-text-field
+              v-model="issuerUrlInput"
+              label="Authentik Issuer URL（例如 https://auth.example.com/application/o/tra/）"
+              class="mt-3"
+              density="compact"
+              @update:model-value="authConfigDirty = true"
+            />
+            <v-text-field
+              v-model="clientIdInput"
+              label="Client ID"
+              density="compact"
+              @update:model-value="authConfigDirty = true"
+            />
+            <v-text-field
+              v-model="clientSecretInput"
+              :label="adminOverview?.authConfig?.hasClientSecret ? 'Client Secret（已設定，留空代表保留原值）' : 'Client Secret'"
+              type="password"
+              density="compact"
+              @update:model-value="authConfigDirty = true"
+            />
+            <v-checkbox
+              v-if="adminOverview?.authConfig?.hasClientSecret"
+              v-model="clearClientSecretInput"
+              label="清除現有的 Client Secret（改為純 Public PKCE Client）"
+              density="compact"
+              hide-details
+              @update:model-value="authConfigDirty = true"
+            />
+            <v-text-field
+              v-model="redirectUriInput"
+              label="Redirect URI（選填；留空自動使用目前網域 Callback）"
+              :hint="`Authentik Redirect URI 請填入：${defaultCallbackUrl}`"
+              persistent-hint
+              density="compact"
+              class="mt-2"
+              @update:model-value="authConfigDirty = true"
+            />
+            <v-row dense class="mt-2">
+              <v-col cols="12" sm="6">
+                <v-text-field
+                  v-model="scopesInput"
+                  label="OIDC Scopes"
+                  density="compact"
+                  @update:model-value="authConfigDirty = true"
+                />
+              </v-col>
+              <v-col cols="12" sm="6">
+                <v-text-field
+                  v-model="adminGroupInput"
+                  label="自動授予管理員的 Authentik 群組"
+                  density="compact"
+                  @update:model-value="authConfigDirty = true"
+                />
+              </v-col>
+            </v-row>
+          </v-card>
+        </v-col>
+      </v-row>
+
+      <div class="d-flex flex-wrap justify-end ga-2 mt-4">
+        <v-btn
+          variant="text"
+          :disabled="!authConfigDirty"
+          @click="syncAuthConfigForm(adminOverview?.authConfig)"
+        >
+          還原未儲存變更
+        </v-btn>
+        <v-btn
+          color="primary"
+          size="large"
+          prepend-icon="ua:save"
+          :loading="savingAuthConfig"
+          @click="handleSaveAuthConfig"
+        >
+          儲存開放控制與 SSO 設定
+        </v-btn>
+      </div>
+    </v-card>
 
     <!-- System & Watcher Logs Viewer -->
-    <v-card class="pa-4">
+    <v-card v-if="adminTab === 'logs'" class="pa-4">
       <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-3">
         <div class="text-subtitle-1 font-weight-bold">
           <v-icon class="mr-1" color="secondary">ua:fileText</v-icon>
@@ -752,5 +1328,77 @@ onUnmounted(() => {
       </div>
     </v-card>
     </template>
+
+    <!-- Create / Edit User Dialog -->
+    <v-dialog v-model="userDialogOpen" max-width="560">
+      <v-card class="pa-4">
+        <div class="text-h6 font-weight-bold mb-3 d-flex align-center ga-2">
+          <v-icon color="primary">{{ userDialogMode === "create" ? "ua:userPlus" : "ua:edit" }}</v-icon>
+          <span>{{ userDialogMode === "create" ? "新增本地使用者" : `編輯使用者：${userFormUsername}` }}</span>
+        </div>
+
+        <v-row dense>
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="userFormUsername"
+              label="帳號名稱"
+              :disabled="userDialogMode === 'edit'"
+              density="compact"
+            />
+          </v-col>
+          <v-col cols="12" sm="6">
+            <v-text-field v-model="userFormDisplayName" label="顯示名稱" density="compact" />
+          </v-col>
+          <v-col cols="12">
+            <v-text-field v-model="userFormEmail" label="Email（選填）" density="compact" />
+          </v-col>
+          <v-col cols="12">
+            <v-text-field
+              v-model="userFormPassword"
+              :label="userDialogMode === 'create' ? '登入密碼（至少 6 碼）' : '重設本地密碼（選填，留空不變更）'"
+              type="password"
+              density="compact"
+            />
+          </v-col>
+          <v-col cols="12" sm="6">
+            <v-select
+              v-model="userFormRole"
+              label="角色"
+              :items="[
+                { title: '一般使用者 (user)', value: 'user' },
+                { title: '管理員 (admin)', value: 'admin' },
+              ]"
+              density="compact"
+              @update:model-value="applyRoleDefaults"
+            />
+          </v-col>
+          <v-col cols="12" sm="6" class="d-flex align-center">
+            <v-switch v-model="userFormEnabled" color="success" label="啟用帳號" hide-details density="compact" />
+          </v-col>
+        </v-row>
+
+        <div class="text-subtitle-2 font-weight-bold mt-2 mb-1">細項功能權限</div>
+        <div class="d-flex flex-column">
+          <v-checkbox
+            v-for="item in permissionCatalog"
+            :key="item.key"
+            v-model="userFormPermissions"
+            :value="item.key"
+            :label="`${item.label} (${item.key})`"
+            density="compact"
+            hide-details
+          />
+        </div>
+
+        <v-alert v-if="userDialogError" type="error" variant="tonal" density="compact" class="mt-3">
+          {{ userDialogError }}
+        </v-alert>
+
+        <div class="d-flex justify-end ga-2 mt-4">
+          <v-btn variant="text" @click="userDialogOpen = false">取消</v-btn>
+          <v-btn color="primary" :loading="savingUser" @click="handleSaveUserDialog">儲存</v-btn>
+        </div>
+      </v-card>
+    </v-dialog>
   </div>
 </template>

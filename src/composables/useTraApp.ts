@@ -1,4 +1,10 @@
 import { computed, reactive, ref, watch } from "vue";
+import {
+  getAuthMe,
+  logoutUser,
+  type AuthUser,
+  type PermissionKey,
+} from "@/lib/bgClient";
 import type { HashAlgo } from "@/lib/crypto";
 import {
   getNotificationPermission,
@@ -99,6 +105,76 @@ const discountDraft = reactive({
 
 const latestSaleWindow = ref<SaleWindow | null>(null);
 const latestSaleCheck = ref<SaleDateCheckResult | null>(null);
+
+const authSession = reactive({
+  loaded: false,
+  backendAvailable: false,
+  accessMode: "public" as "public" | "authenticated_only",
+  authenticated: false,
+  accountDisabled: false,
+  user: null as AuthUser | null,
+  ssoEnabled: false,
+  allowLocalLogin: true,
+  allowSelfRegister: false,
+  proxyHeaderEnabled: false,
+  authError: "",
+});
+
+if (typeof window !== "undefined") {
+  try {
+    const url = new URL(window.location.href);
+    const errParam = url.searchParams.get("auth_error");
+    if (errParam) {
+      authSession.authError = errParam;
+      url.searchParams.delete("auth_error");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // ignore URL parse error
+  }
+}
+
+async function refreshAuthSession(): Promise<void> {
+  try {
+    const info = await getAuthMe();
+    authSession.loaded = true;
+    authSession.backendAvailable = true;
+    authSession.accessMode = info.accessMode;
+    authSession.authenticated = Boolean(info.authenticated && info.user);
+    authSession.accountDisabled = Boolean(info.accountDisabled);
+    authSession.user = info.user ?? null;
+    authSession.ssoEnabled = Boolean(info.ssoEnabled);
+    authSession.allowLocalLogin = Boolean(info.allowLocalLogin);
+    authSession.allowSelfRegister = Boolean(info.allowSelfRegister);
+    authSession.proxyHeaderEnabled = Boolean(info.proxyHeaderEnabled);
+    if (info.accountDisabled && !authSession.authError) {
+      authSession.authError = "您的帳號已被管理員停用，請聯繫管理員。";
+    }
+  } catch {
+    authSession.loaded = true;
+    authSession.backendAvailable = false;
+  }
+}
+
+async function signOutUser(): Promise<void> {
+  try {
+    await logoutUser();
+  } catch {
+    // ignore offline logout
+  }
+  authSession.authenticated = false;
+  authSession.user = null;
+  await refreshAuthSession();
+}
+
+function hasPermission(perm: PermissionKey): boolean {
+  if (!authSession.authenticated || !authSession.user) {
+    if (authSession.accessMode === "authenticated_only") return false;
+    return perm !== "admin:access";
+  }
+  if (!authSession.user.enabled) return false;
+  return authSession.user.permissions.includes(perm);
+}
 
 function createMockTransport(): TransportFn {
   return async (url, _headers, bodyStr) => {
@@ -371,6 +447,10 @@ export function useTraApp() {
 
   return {
     settings,
+    authSession,
+    refreshAuthSession,
+    signOutUser,
+    hasPermission,
     sharedQuery,
     timetableDraft,
     seatsDraft,

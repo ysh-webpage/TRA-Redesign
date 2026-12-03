@@ -1,6 +1,55 @@
 import type { WatchLogEntry } from "@/composables/useTraApp";
 import type { WatchTask, WatchTaskConfig } from "@/lib/watcher";
 
+export type PermissionKey = "query:use" | "watcher:create" | "push:subscribe" | "admin:access";
+
+export interface PermissionItem {
+  key: PermissionKey;
+  label: string;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  provider: "local" | "authentik" | string;
+  groups: string[];
+  role: "user" | "admin";
+  permissions: PermissionKey[];
+  enabled: boolean;
+  createdAt: string | null;
+  lastLoginAt: string | null;
+}
+
+export interface AuthConfigSummary {
+  accessMode: "public" | "authenticated_only";
+  allowLocalLogin: boolean;
+  allowSelfRegister: boolean;
+  ssoEnabled: boolean;
+  proxyHeaderEnabled: boolean;
+  oidcEnabled: boolean;
+  issuerUrl: string;
+  clientId: string;
+  hasClientSecret: boolean;
+  redirectUri: string;
+  scopes: string;
+  adminGroup: string;
+}
+
+export interface AuthMeResponse {
+  ok: boolean;
+  accessMode: "public" | "authenticated_only";
+  authenticated: boolean;
+  accountDisabled: boolean;
+  user: AuthUser | null;
+  ssoEnabled: boolean;
+  allowLocalLogin: boolean;
+  allowSelfRegister: boolean;
+  proxyHeaderEnabled: boolean;
+  permissionCatalog: PermissionItem[];
+}
+
 export interface BgHealth {
   ok: boolean;
   activeTasks: number;
@@ -9,6 +58,8 @@ export interface BgHealth {
   uptimeSec: number;
   demoMock: boolean;
   minWatchIntervalSec?: number;
+  accessMode?: "public" | "authenticated_only";
+  ssoEnabled?: boolean;
 }
 
 export interface AdminSubscriptionSummary {
@@ -30,6 +81,9 @@ export interface AdminOverviewResponse {
     hashAlgo: string;
     lang: string;
   };
+  authConfig: AuthConfigSummary;
+  users: AuthUser[];
+  permissionCatalog: PermissionItem[];
   tasks: WatchTask[];
   logs: WatchLogEntry[];
   subscriptions: AdminSubscriptionSummary[];
@@ -52,6 +106,7 @@ export interface BgTasksResponse {
 async function bgJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     ...init,
+    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
@@ -259,6 +314,98 @@ export function adminDeleteBgTask(
   adminPassword?: string,
 ): Promise<{ ok: boolean; logs: WatchLogEntry[] }> {
   return bgJson(`/api/admin/tasks/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: adminHeaders(adminPassword),
+  });
+}
+
+export function getAuthMe(): Promise<AuthMeResponse> {
+  return bgJson<AuthMeResponse>("/api/auth/me");
+}
+
+export function loginLocalUser(
+  username: string,
+  password: string,
+): Promise<{ ok: boolean; user: AuthUser }> {
+  return bgJson("/api/auth/login-local", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function registerLocalUser(payload: {
+  username: string;
+  displayName: string;
+  email: string;
+  password: string;
+}): Promise<{ ok: boolean; user: AuthUser }> {
+  return bgJson("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function logoutUser(): Promise<{ ok: boolean; endSessionUrl?: string | null }> {
+  return bgJson("/api/auth/logout", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function updateAdminAuthConfig(
+  payload: Partial<AuthConfigSummary> & { clientSecret?: string; clearClientSecret?: boolean },
+  adminPassword?: string,
+): Promise<{ ok: boolean; authConfig: AuthConfigSummary; logs: WatchLogEntry[] }> {
+  return bgJson("/api/admin/auth-config", {
+    method: "POST",
+    headers: adminHeaders(adminPassword),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createAdminUser(
+  payload: {
+    username: string;
+    displayName: string;
+    email: string;
+    password: string;
+    role: "user" | "admin";
+    permissions: PermissionKey[];
+    enabled: boolean;
+  },
+  adminPassword?: string,
+): Promise<{ ok: boolean; user: AuthUser; users: AuthUser[]; logs: WatchLogEntry[] }> {
+  return bgJson("/api/admin/users", {
+    method: "POST",
+    headers: adminHeaders(adminPassword),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminUser(
+  id: string,
+  payload: {
+    displayName?: string;
+    email?: string;
+    role?: "user" | "admin";
+    permissions?: PermissionKey[];
+    enabled?: boolean;
+    newPassword?: string;
+  },
+  adminPassword?: string,
+): Promise<{ ok: boolean; user: AuthUser; users: AuthUser[]; logs: WatchLogEntry[] }> {
+  return bgJson(`/api/admin/users/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: adminHeaders(adminPassword),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAdminUser(
+  id: string,
+  adminPassword?: string,
+): Promise<{ ok: boolean; users: AuthUser[]; logs: WatchLogEntry[] }> {
+  return bgJson(`/api/admin/users/${encodeURIComponent(id)}`, {
     method: "DELETE",
     headers: adminHeaders(adminPassword),
   });
