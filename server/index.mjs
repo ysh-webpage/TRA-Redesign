@@ -401,6 +401,18 @@ export function createBgWatcherServer(options = {}) {
     }
   }
 
+  function staticCacheControl(filePath) {
+    const baseName = path.basename(filePath);
+    const ext = path.extname(filePath);
+    if (ext === ".html" || baseName === "sw.js" || ext === ".webmanifest") {
+      return "no-store, no-cache, must-revalidate";
+    }
+    if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+      return "public, max-age=31536000, immutable";
+    }
+    return "no-cache";
+  }
+
   function tryServeStatic(res, pathname) {
     const cleanRel = decodeURIComponent(pathname).replace(/^\/+/, "");
     if (cleanRel.includes("..")) {
@@ -420,7 +432,10 @@ export function createBgWatcherServer(options = {}) {
     for (const fp of candidates) {
       if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
         const ext = path.extname(fp);
-        res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+        res.writeHead(200, {
+          "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+          "Cache-Control": staticCacheControl(fp),
+        });
         fs.createReadStream(fp).pipe(res);
         return true;
       }
@@ -429,7 +444,10 @@ export function createBgWatcherServer(options = {}) {
     // SPA history fallback if dist/index.html exists
     const fallback = path.join(distDir, "index.html");
     if (!pathname.startsWith("/api/") && fs.existsSync(fallback)) {
-      res.writeHead(200, { "Content-Type": MIME_TYPES[".html"] });
+      res.writeHead(200, {
+        "Content-Type": MIME_TYPES[".html"],
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      });
       fs.createReadStream(fallback).pipe(res);
       return true;
     }

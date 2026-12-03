@@ -189,7 +189,12 @@ describe("background watcher HTTP server", () => {
 
     const swResp = await fetch(`${base}/sw.js`);
     expect(swResp.status).toBe(200);
+    expect(swResp.headers.get("cache-control")).toContain("no-store");
     expect(await swResp.text()).toContain("showNotification");
+
+    const htmlResp = await fetch(`${base}/`);
+    expect(htmlResp.status).toBe(200);
+    expect(htmlResp.headers.get("cache-control")).toContain("no-store");
 
     // 2. Register Web Push subscription
     const uaEcdh = crypto.createECDH("prime256v1");
