@@ -185,51 +185,98 @@ async function submit() {
       購票日期前置檢查通過：{{ checkResult.reason }}
     </v-alert>
 
-    <v-table v-if="rows.length > 0" class="mt-4 border rounded" hover>
-      <thead>
-        <tr>
-          <th>車次</th>
-          <th>出發</th>
-          <th>抵達</th>
-          <th>行車時間</th>
-          <th>全票</th>
-          <th>半票</th>
-          <th>優惠 / 大學生折數</th>
-          <th>誤點 / 備註</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(r, idx) in rows" :key="`${r.trainNo}-${idx}`">
-          <td class="font-weight-bold text-primary">{{ r.trainNo }}</td>
-          <td>{{ r.dep }}</td>
-          <td>{{ r.arr }}</td>
-          <td>{{ r.runningTime }}</td>
-          <td>${{ r.tktPrice }}</td>
-          <td>${{ r.childPrice }}</td>
-          <td>
-            <div class="d-flex flex-wrap ga-1 py-1">
-              <v-chip
-                v-for="tag in r.discountTags"
-                :key="tag.fullText"
-                size="small"
-                :color="tag.color"
-                variant="tonal"
-                :prepend-icon="tag.icon"
-              >
-                {{ tag.fullText }}
-              </v-chip>
-              <span v-if="r.discountTags.length === 0" class="text-medium-emphasis">-</span>
-            </div>
-          </td>
-          <td>
+    <div v-if="rows.length > 0" class="mt-4">
+      <v-table class="d-none d-md-block border rounded" hover>
+        <thead>
+          <tr>
+            <th>車次</th>
+            <th>出發</th>
+            <th>抵達</th>
+            <th>行車時間</th>
+            <th>全票</th>
+            <th>半票</th>
+            <th>優惠 / 大學生折數</th>
+            <th>誤點 / 備註</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(r, idx) in rows" :key="`${r.trainNo}-${idx}`">
+            <td class="font-weight-bold text-primary">{{ r.trainNo }}</td>
+            <td>{{ r.dep }}</td>
+            <td>{{ r.arr }}</td>
+            <td>{{ r.runningTime }}</td>
+            <td>${{ r.tktPrice }}</td>
+            <td>${{ r.childPrice }}</td>
+            <td>
+              <div class="d-flex flex-wrap ga-1 py-1">
+                <v-chip
+                  v-for="tag in r.discountTags"
+                  :key="tag.fullText"
+                  size="small"
+                  :color="tag.color"
+                  variant="tonal"
+                  :prepend-icon="tag.icon"
+                >
+                  {{ tag.fullText }}
+                </v-chip>
+                <span v-if="r.discountTags.length === 0" class="text-medium-emphasis">-</span>
+              </div>
+            </td>
+            <td>
+              <v-chip v-if="r.note" size="small" color="error" variant="tonal">{{ r.note }}</v-chip>
+              <span v-else class="text-medium-emphasis text-caption">
+                {{ r.allowBookDate ? `可訂日 ${r.allowBookDate}` : "準點" }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </v-table>
+
+      <div class="d-md-none d-flex flex-column ga-3">
+        <v-card v-for="(r, idx) in rows" :key="`mobile-${r.trainNo}-${idx}`" variant="outlined" class="pa-3">
+          <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-2">
+            <span class="text-subtitle-1 font-weight-bold text-primary">車次 {{ r.trainNo }}</span>
             <v-chip v-if="r.note" size="small" color="error" variant="tonal">{{ r.note }}</v-chip>
-            <span v-else class="text-medium-emphasis text-caption">
+            <span v-else class="text-caption text-medium-emphasis">
               {{ r.allowBookDate ? `可訂日 ${r.allowBookDate}` : "準點" }}
             </span>
-          </td>
-        </tr>
-      </tbody>
-    </v-table>
+          </div>
+
+          <div class="d-flex align-center justify-space-between ga-2 mb-2">
+            <div>
+              <div class="text-caption text-medium-emphasis">出發</div>
+              <div class="text-body-1 font-weight-medium">{{ r.dep }}</div>
+            </div>
+            <div class="text-center text-caption text-medium-emphasis">
+              <div>→</div>
+              <div>{{ r.runningTime }}</div>
+            </div>
+            <div class="text-end">
+              <div class="text-caption text-medium-emphasis">抵達</div>
+              <div class="text-body-1 font-weight-medium">{{ r.arr }}</div>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap align-center ga-4 text-body-2 mb-2">
+            <span>全票 <strong class="text-high-emphasis">${{ r.tktPrice }}</strong></span>
+            <span>半票 <strong class="text-high-emphasis">${{ r.childPrice }}</strong></span>
+          </div>
+
+          <div v-if="r.discountTags.length > 0" class="d-flex flex-wrap ga-1">
+            <v-chip
+              v-for="tag in r.discountTags"
+              :key="tag.fullText"
+              size="small"
+              :color="tag.color"
+              variant="tonal"
+              :prepend-icon="tag.icon"
+            >
+              {{ tag.fullText }}
+            </v-chip>
+          </div>
+        </v-card>
+      </div>
+    </div>
 
     <v-alert
       v-else-if="rawResp && !rawResp.dry_run"

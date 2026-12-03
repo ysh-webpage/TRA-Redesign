@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import PayloadInspector from "@/components/PayloadInspector.vue";
 import { useTraApp } from "@/composables/useTraApp";
 import { STATIONS, searchStations, type Station } from "@/lib/stations";
@@ -13,6 +13,8 @@ const emit = defineEmits<{
 const keyword = ref("");
 const cityFilter = ref("全部縣市");
 const bikeOnly = ref(false);
+const mobilePage = ref(1);
+const MOBILE_PAGE_SIZE = 12;
 
 const remoteLoading = ref(false);
 const remoteError = ref("");
@@ -34,6 +36,19 @@ const filteredStations = computed<Station[]>(() => {
     }
     return true;
   });
+});
+
+watch([keyword, cityFilter, bikeOnly], () => {
+  mobilePage.value = 1;
+});
+
+const mobilePageCount = computed(() =>
+  Math.max(1, Math.ceil(filteredStations.value.length / MOBILE_PAGE_SIZE)),
+);
+
+const mobilePagedStations = computed(() => {
+  const start = (mobilePage.value - 1) * MOBILE_PAGE_SIZE;
+  return filteredStations.value.slice(start, start + MOBILE_PAGE_SIZE);
 });
 
 function setFrom(code: string) {
@@ -114,7 +129,7 @@ const headers = [
       :headers="headers"
       :items="filteredStations"
       :items-per-page="15"
-      class="border rounded"
+      class="d-none d-md-block border rounded"
       hover
     >
       <template #item.code="{ item }">
@@ -131,6 +146,41 @@ const headers = [
         </div>
       </template>
     </v-data-table>
+
+    <div class="d-md-none">
+      <v-alert v-if="mobilePagedStations.length === 0" type="info" variant="tonal">
+        查無符合條件的車站。
+      </v-alert>
+      <div v-else class="d-flex flex-column ga-2">
+        <v-card v-for="item in mobilePagedStations" :key="item.code" variant="outlined" class="pa-3">
+          <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-1">
+            <div class="d-flex align-center ga-2">
+              <span class="font-weight-bold text-primary">{{ item.code }}</span>
+              <span class="text-subtitle-1 font-weight-bold">{{ item.name_zh }}</span>
+            </div>
+            <div class="d-flex align-center ga-1">
+              <v-chip v-if="item.bike" size="x-small" color="teal" variant="tonal" prepend-icon="mdi-bicycle">
+                兩鐵
+              </v-chip>
+              <v-chip size="x-small" variant="tonal">{{ item.city_zh }} · 等級 {{ item.level }}</v-chip>
+            </div>
+          </div>
+          <div class="text-caption text-medium-emphasis mb-2">{{ item.name_en }}</div>
+          <div class="d-flex flex-wrap ga-2">
+            <v-btn size="small" variant="tonal" color="primary" @click="setFrom(item.code)">設為起站</v-btn>
+            <v-btn size="small" variant="tonal" color="secondary" @click="setTo(item.code)">設為訖站</v-btn>
+          </div>
+        </v-card>
+        <v-pagination
+          v-if="mobilePageCount > 1"
+          v-model="mobilePage"
+          :length="mobilePageCount"
+          :total-visible="5"
+          density="compact"
+          class="mt-2"
+        />
+      </div>
+    </div>
 
     <PayloadInspector :payload="remoteResp" title="/allStation API 回應" :default-open="Boolean(remoteResp?.dry_run)" />
   </v-card>

@@ -168,28 +168,53 @@ async function submit() {
             </div>
           </div>
 
-          <v-table v-if="trn.stops.length > 0" density="compact" class="border rounded">
-            <thead>
-              <tr>
-                <th>序</th>
-                <th>車站</th>
-                <th>代碼</th>
-                <th>到站</th>
-                <th>離站</th>
-                <th>備註</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="st in trn.stops" :key="`${trn.trainNo}-${st.stopOrder}-${st.stopStaCode}`">
-                <td>{{ st.stopOrder }}</td>
-                <td class="font-weight-medium">{{ st.stopStaName }}</td>
-                <td class="text-medium-emphasis">{{ st.stopStaCode }}</td>
-                <td>{{ st.arr }}</td>
-                <td>{{ st.dep }}</td>
-                <td>{{ st.comment }}</td>
-              </tr>
-            </tbody>
-          </v-table>
+          <div v-if="trn.stops.length > 0">
+            <v-table density="compact" class="d-none d-md-block border rounded">
+              <thead>
+                <tr>
+                  <th>序</th>
+                  <th>車站</th>
+                  <th>代碼</th>
+                  <th>到站</th>
+                  <th>離站</th>
+                  <th>備註</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="st in trn.stops" :key="`${trn.trainNo}-${st.stopOrder}-${st.stopStaCode}`">
+                  <td>{{ st.stopOrder }}</td>
+                  <td class="font-weight-medium">{{ st.stopStaName }}</td>
+                  <td class="text-medium-emphasis">{{ st.stopStaCode }}</td>
+                  <td>{{ st.arr }}</td>
+                  <td>{{ st.dep }}</td>
+                  <td>{{ st.comment }}</td>
+                </tr>
+              </tbody>
+            </v-table>
+
+            <div class="d-md-none d-flex flex-column ga-2">
+              <v-sheet
+                v-for="st in trn.stops"
+                :key="`mobile-${trn.trainNo}-${st.stopOrder}-${st.stopStaCode}`"
+                border
+                rounded
+                class="pa-2 px-3"
+              >
+                <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-1">
+                  <div class="d-flex align-center ga-2">
+                    <v-chip size="x-small" color="primary" variant="tonal">#{{ st.stopOrder }}</v-chip>
+                    <span class="font-weight-bold">{{ st.stopStaName }}</span>
+                    <span class="text-caption text-medium-emphasis">{{ st.stopStaCode }}</span>
+                  </div>
+                  <span v-if="st.comment" class="text-caption text-warning">{{ st.comment }}</span>
+                </div>
+                <div class="d-flex align-center justify-space-between text-body-2">
+                  <span>到站 <strong>{{ st.arr }}</strong></span>
+                  <span>離站 <strong>{{ st.dep }}</strong></span>
+                </div>
+              </v-sheet>
+            </div>
+          </div>
         </v-card>
       </v-col>
     </v-row>

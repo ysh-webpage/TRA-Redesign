@@ -688,46 +688,81 @@ function countdownText(task: WatchTask): string {
         {{ task.lastError }}
       </v-alert>
 
-      <v-table v-if="task.matchedTrains.length > 0" density="compact" class="border rounded mt-2">
-        <thead>
-          <tr>
-            <th>車次</th>
-            <th>出發</th>
-            <th>抵達</th>
-            <th>全票</th>
-            <th>座位狀態</th>
-            <th>優惠 / 大學生折數</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="m in task.matchedTrains" :key="`${task.id}-${m.trainNo}`">
-            <td class="font-weight-bold text-primary">{{ m.trainNo }}</td>
-            <td>{{ m.startTime }}</td>
-            <td>{{ m.arriveTime }}</td>
-            <td>{{ m.adultTktPrice !== null ? `$${m.adultTktPrice}` : "-" }}</td>
-            <td>
+      <div v-if="task.matchedTrains.length > 0" class="mt-2">
+        <v-table density="compact" class="d-none d-md-block border rounded">
+          <thead>
+            <tr>
+              <th>車次</th>
+              <th>出發</th>
+              <th>抵達</th>
+              <th>全票</th>
+              <th>座位狀態</th>
+              <th>優惠 / 大學生折數</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in task.matchedTrains" :key="`${task.id}-${m.trainNo}`">
+              <td class="font-weight-bold text-primary">{{ m.trainNo }}</td>
+              <td>{{ m.startTime }}</td>
+              <td>{{ m.arriveTime }}</td>
+              <td>{{ m.adultTktPrice !== null ? `$${m.adultTktPrice}` : "-" }}</td>
+              <td>
+                <v-chip size="x-small" :color="m.isHaveSeat ? 'success' : 'info'" variant="tonal">
+                  {{ m.isHaveSeat ? "有對號座" : "可站票" }}
+                </v-chip>
+              </td>
+              <td>
+                <div class="d-flex flex-wrap ga-1 py-1">
+                  <v-chip
+                    v-for="tag in m.discountTags"
+                    :key="tag.fullText"
+                    size="x-small"
+                    :color="tag.color"
+                    variant="tonal"
+                    :prepend-icon="tag.icon"
+                  >
+                    {{ tag.fullText }}
+                  </v-chip>
+                  <span v-if="m.discountTags.length === 0" class="text-medium-emphasis">-</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </v-table>
+
+        <div class="d-md-none d-flex flex-column ga-2">
+          <v-sheet
+            v-for="m in task.matchedTrains"
+            :key="`mobile-${task.id}-${m.trainNo}`"
+            border
+            rounded
+            class="pa-3"
+          >
+            <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-1">
+              <span class="font-weight-bold text-primary">車次 {{ m.trainNo }}</span>
               <v-chip size="x-small" :color="m.isHaveSeat ? 'success' : 'info'" variant="tonal">
                 {{ m.isHaveSeat ? "有對號座" : "可站票" }}
               </v-chip>
-            </td>
-            <td>
-              <div class="d-flex flex-wrap ga-1 py-1">
-                <v-chip
-                  v-for="tag in m.discountTags"
-                  :key="tag.fullText"
-                  size="x-small"
-                  :color="tag.color"
-                  variant="tonal"
-                  :prepend-icon="tag.icon"
-                >
-                  {{ tag.fullText }}
-                </v-chip>
-                <span v-if="m.discountTags.length === 0" class="text-medium-emphasis">-</span>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </v-table>
+            </div>
+            <div class="d-flex flex-wrap align-center justify-space-between ga-2 text-body-2 mb-1">
+              <span>{{ m.startTime }} → {{ m.arriveTime }}</span>
+              <span>全票 <strong>{{ m.adultTktPrice !== null ? `$${m.adultTktPrice}` : "-" }}</strong></span>
+            </div>
+            <div v-if="m.discountTags.length > 0" class="d-flex flex-wrap ga-1 mt-1">
+              <v-chip
+                v-for="tag in m.discountTags"
+                :key="tag.fullText"
+                size="x-small"
+                :color="tag.color"
+                variant="tonal"
+                :prepend-icon="tag.icon"
+              >
+                {{ tag.fullText }}
+              </v-chip>
+            </div>
+          </v-sheet>
+        </div>
+      </div>
 
       <PayloadInspector v-if="task.lastRawPayload" :payload="task.lastRawPayload" title="最近一次檢查 API Payload / 回應" />
     </v-card>
