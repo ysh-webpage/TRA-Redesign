@@ -42,6 +42,8 @@ export interface WatchLogEntry {
   taskId: string;
   level: "info" | "success" | "warning" | "error";
   text: string;
+  ip?: string;
+  user?: string;
 }
 
 const DEFAULT_TITLE = "TRA Redesign — 台鐵訂票與時刻查詢 (Vuetify)";
@@ -562,6 +564,8 @@ function appendWatchLog(
     time: nowTimeClock(),
     taskId,
     level,
+    user: authSession.user?.username || "訪客",
+    ip: "瀏覽器",
     text,
   });
   if (watchLogs.value.length > 60) {

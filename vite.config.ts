@@ -18,14 +18,17 @@ export default defineConfig({
       "/api/bg": {
         target: "http://127.0.0.1:7241",
         changeOrigin: true,
+        xfwd: true,
       },
       "/api/admin": {
         target: "http://127.0.0.1:7241",
         changeOrigin: true,
+        xfwd: true,
       },
       "/api/auth": {
         target: "http://127.0.0.1:7241",
         changeOrigin: true,
+        xfwd: true,
       },
       "/api/tra": {
         target: "https://www.trc.com.tw/tra-tip-web/ptr",
@@ -39,14 +42,17 @@ export default defineConfig({
       "/api/bg": {
         target: "http://127.0.0.1:7241",
         changeOrigin: true,
+        xfwd: true,
       },
       "/api/admin": {
         target: "http://127.0.0.1:7241",
         changeOrigin: true,
+        xfwd: true,
       },
       "/api/auth": {
         target: "http://127.0.0.1:7241",
         changeOrigin: true,
+        xfwd: true,
       },
       "/api/tra": {
         target: "https://www.trc.com.tw/tra-tip-web/ptr",

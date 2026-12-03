@@ -911,6 +911,12 @@ function countdownText(task: WatchTask): string {
           <v-chip size="x-small" :color="entry.level" variant="tonal">
             {{ entry.level }}
           </v-chip>
+          <v-chip v-if="entry.user" size="x-small" color="primary" variant="tonal">
+            {{ entry.user }}
+          </v-chip>
+          <v-chip v-if="entry.ip" size="x-small" color="info" variant="outlined">
+            {{ entry.ip }}
+          </v-chip>
           <span>{{ entry.text }}</span>
         </div>
       </div>

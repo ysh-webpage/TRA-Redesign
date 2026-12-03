@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -9,6 +10,7 @@ import {
   buildPublicUser,
   createPkcePair,
   defaultPermissionsForRole,
+  extractClientIp,
   hashPassword,
   normalizeAuthConfig,
   parseCookies,
@@ -156,6 +158,8 @@ export function createBgWatcherServer(options = {}) {
   const envAdminPassword = String(options.adminPassword ?? process.env.ADMIN_PASSWORD ?? "").trim();
   let adminPassword = envAdminPassword || String(state.adminPassword || "").trim();
   const disableAdminAuth = Boolean(options.disableAdminAuth);
+  const trustProxy = options.trustProxy ?? process.env.TRUST_PROXY !== "false";
+  const logToConsole = options.logToConsole ?? false;
   if (!disableAdminAuth && !adminPassword) {
     adminPassword = crypto.randomBytes(9).toString("base64url");
     state.adminPassword = adminPassword;
@@ -164,6 +168,7 @@ export function createBgWatcherServer(options = {}) {
   const inFlight = new Set();
   const pendingTestTimers = new Set();
   const oidcDiscoveryCache = { issuer: "", expiresAt: 0, doc: null };
+  const requestLogContext = new AsyncLocalStorage();
 
   function getMinWatchIntervalSec() {
     return sanitizeMinIntervalSec(state.settings.minWatchIntervalSec, 5);
@@ -179,8 +184,15 @@ export function createBgWatcherServer(options = {}) {
   }
 
   function isHttpsRequest(req) {
-    const xfProto = String(req.headers["x-forwarded-proto"] || "").toLowerCase();
-    return xfProto === "https" || Boolean(req.socket?.encrypted);
+    if (trustProxy) {
+      const xfProto = String(req.headers["x-forwarded-proto"] || "")
+        .split(",")[0]
+        .trim()
+        .toLowerCase();
+      if (xfProto === "https") return true;
+      if (xfProto === "http") return false;
+    }
+    return Boolean(req.socket?.encrypted);
   }
 
   function appendSetCookie(res, cookieStr) {
@@ -282,16 +294,26 @@ export function createBgWatcherServer(options = {}) {
     return user;
   }
 
-  function resolveRequestUserState(req) {
-    const cookies = parseCookies(req.headers.cookie);
+  function resolveSessionUserFromCookie(req) {
+    const cookies = parseCookies(req?.headers?.cookie);
     if (cookies.tra_session) {
       const claims = verifySignedToken(cookies.tra_session, state.sessionSecret);
       if (claims?.uid) {
-        const user = state.users.find((u) => u.id === claims.uid);
-        if (user) {
-          return { user, disabledAccount: user.enabled === false };
-        }
+        return state.users.find((u) => u.id === claims.uid) || null;
       }
+    }
+    return null;
+  }
+
+  function resolveRequestUserState(req) {
+    const ctx = requestLogContext.getStore();
+    const cookieUser = resolveSessionUserFromCookie(req);
+    if (cookieUser) {
+      if (ctx && ctx.req === req) {
+        ctx.user = cookieUser;
+        ctx.resolved = true;
+      }
+      return { user: cookieUser, disabledAccount: cookieUser.enabled === false };
     }
 
     if (state.authConfig.proxyHeaderEnabled) {
@@ -311,10 +333,17 @@ export function createBgWatcherServer(options = {}) {
           email: proxyEmail,
           groups,
         });
+        if (ctx && ctx.req === req) {
+          ctx.user = user;
+          ctx.resolved = true;
+        }
         return { user, disabledAccount: user.enabled === false };
       }
     }
 
+    if (ctx && ctx.req === req) {
+      ctx.resolved = true;
+    }
     return { user: null, disabledAccount: false };
   }
 
@@ -353,6 +382,7 @@ export function createBgWatcherServer(options = {}) {
 
   function isAdminAuthorized(req) {
     if (disableAdminAuth) return true;
+    const ctx = requestLogContext.getStore();
     const headerPw = String(req.headers["x-admin-password"] || "");
     const authHeader = String(req.headers.authorization || "");
     const bearerPw = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
@@ -361,6 +391,9 @@ export function createBgWatcherServer(options = {}) {
       const expectedBuf = Buffer.from(adminPassword, "utf8");
       const candidateBuf = Buffer.from(candidate, "utf8");
       if (expectedBuf.length === candidateBuf.length && crypto.timingSafeEqual(expectedBuf, candidateBuf)) {
+        if (ctx && ctx.req === req) {
+          ctx.adminByPassword = true;
+        }
         return true;
       }
     }
@@ -386,7 +419,10 @@ export function createBgWatcherServer(options = {}) {
 
   function computeRedirectUri(req) {
     if (state.authConfig.redirectUri) return state.authConfig.redirectUri;
-    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "127.0.0.1:7241");
+    const forwardedHost = trustProxy
+      ? String(req.headers["x-forwarded-host"] || "").split(",")[0].trim()
+      : "";
+    const host = forwardedHost || String(req.headers.host || "127.0.0.1:7241");
     const proto = isHttpsRequest(req) ? "https" : "http";
     return `${proto}://${host}/api/auth/callback`;
   }
@@ -462,16 +498,83 @@ export function createBgWatcherServer(options = {}) {
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), "utf8");
   }
 
-  function addLog(taskId, level, text) {
-    state.logs.unshift({
+  function resolveTaskOwnerLabel(task) {
+    if (!task) return "系統";
+    if (task.ownerUsername) return String(task.ownerUsername);
+    const ownerId = String(task.ownerId || "").trim();
+    if (ownerId.startsWith("user:")) {
+      const matched = state.users.find((u) => u.id === ownerId.slice(5));
+      if (matched?.username) return matched.username;
+    }
+    if (ownerId) return ownerId;
+    return "訪客";
+  }
+
+  function resolveCurrentLogActor(meta = {}) {
+    const ctx = requestLogContext.getStore();
+    if (ctx && !ctx.resolved && ctx.req) {
+      const cookieUser = resolveSessionUserFromCookie(ctx.req);
+      if (cookieUser) ctx.user = cookieUser;
+      ctx.resolved = true;
+    }
+
+    let ip = meta.ip !== undefined ? String(meta.ip) : "";
+    if (!ip) {
+      ip = meta.req
+        ? extractClientIp(meta.req, { trustProxy })
+        : ctx?.ip || "system";
+    }
+
+    let user = "";
+    if (meta.user !== undefined && meta.user !== null && meta.user !== "") {
+      user = typeof meta.user === "object"
+        ? String(meta.user.username || meta.user.displayName || meta.user.id || "訪客")
+        : String(meta.user);
+    } else if (ctx) {
+      if (ctx.user?.username) {
+        user = ctx.user.username;
+      } else if (ctx.adminByPassword) {
+        user = "管理員(密碼)";
+      } else {
+        user = "訪客";
+      }
+    } else {
+      user = "系統";
+    }
+
+    return { ip, user };
+  }
+
+  function resolveTaskLogMeta(task) {
+    const ctx = requestLogContext.getStore();
+    if (ctx?.req) {
+      return resolveCurrentLogActor();
+    }
+    return {
+      ip: task?.createdIp ? `${task.createdIp} (排程)` : "排程",
+      user: resolveTaskOwnerLabel(task),
+    };
+  }
+
+  function addLog(taskId, level, text, meta = {}) {
+    const actor = resolveCurrentLogActor(meta);
+    const entry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       time: nowClock(),
       taskId,
       level,
+      ip: actor.ip,
+      user: actor.user,
       text,
-    });
+    };
+    state.logs.unshift(entry);
     if (state.logs.length > 200) {
       state.logs.length = 200;
+    }
+    if (logToConsole) {
+      console.log(
+        `[${entry.time}] [${String(entry.level).toUpperCase()}] [${entry.taskId}] [${entry.user}@${entry.ip}] ${entry.text}`,
+      );
     }
   }
 
@@ -534,6 +637,7 @@ export function createBgWatcherServer(options = {}) {
     inFlight.add(taskId);
     task.lastError = "";
     let removedAsExpired = false;
+    const taskMeta = resolveTaskLogMeta(task);
 
     try {
       const res = await executeServerWatchCheck(task, {
@@ -551,6 +655,7 @@ export function createBgWatcherServer(options = {}) {
           task.id,
           "warning",
           `發車前 3 分鐘自動移除後台任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+          taskMeta,
         );
         return {
           ...task,
@@ -569,23 +674,23 @@ export function createBgWatcherServer(options = {}) {
         task.status = "waiting_sale";
         task.matchedTrains = [];
         task.notifiedSignature = "";
-        addLog(task.id, "warning", res.message);
+        addLog(task.id, "warning", res.message, taskMeta);
       } else if (res.outcome === "blocked_date") {
         task.status = "blocked";
         task.enabled = false;
         task.nextCheckAtMs = null;
         task.lastError = res.message;
         task.matchedTrains = [];
-        addLog(task.id, "error", `停止後台盯票：${res.message}`);
+        addLog(task.id, "error", `停止後台盯票：${res.message}`, taskMeta);
       } else if (res.outcome === "empty") {
         task.status = task.enabled ? "watching" : "paused";
         task.matchedTrains = [];
         task.notifiedSignature = "";
-        addLog(task.id, "info", res.message);
+        addLog(task.id, "info", res.message, taskMeta);
       } else if (res.outcome === "found") {
         task.status = "found";
         task.matchedTrains = res.matched;
-        addLog(task.id, "success", res.message);
+        addLog(task.id, "success", res.message, taskMeta);
 
         if (res.shouldNotify) {
           task.notifiedSignature = res.signature;
@@ -600,13 +705,14 @@ export function createBgWatcherServer(options = {}) {
             task.id,
             "success",
             `已發送後台通知（Web Push 成功 ${delivery.pushSent} 台${delivery.webhookSent ? "、Webhook 成功" : ""}）`,
+            taskMeta,
           );
         }
 
         if (task.stopOnFound) {
           task.enabled = false;
           task.nextCheckAtMs = null;
-          addLog(task.id, "info", "已找到有票車次，自動暫停此後台盯票任務");
+          addLog(task.id, "info", "已找到有票車次，自動暫停此後台盯票任務", taskMeta);
         }
       }
     } catch (err) {
@@ -616,7 +722,7 @@ export function createBgWatcherServer(options = {}) {
       task.status = "error";
       task.lastError = msg;
       task.lastMessage = msg;
-      addLog(task.id, "error", msg);
+      addLog(task.id, "error", msg, taskMeta);
     } finally {
       inFlight.delete(taskId);
       if (!removedAsExpired && task.enabled) {
@@ -644,6 +750,7 @@ export function createBgWatcherServer(options = {}) {
             task.id,
             "warning",
             `發車前 3 分鐘自動移除後台任務 (${task.fromStation}→${task.toStation} ${task.date})`,
+            resolveTaskLogMeta(task),
           );
           continue;
         }
@@ -754,7 +861,15 @@ export function createBgWatcherServer(options = {}) {
     return false;
   }
 
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => {
+    const reqContext = {
+      req,
+      ip: extractClientIp(req, { trustProxy }),
+      user: null,
+      resolved: false,
+      adminByPassword: false,
+    };
+    return requestLogContext.run(reqContext, async () => {
     const reqUrl = new URL(req.url || "/", "http://localhost");
     const pathname = reqUrl.pathname;
     const method = req.method || "GET";
@@ -793,19 +908,28 @@ export function createBgWatcherServer(options = {}) {
           (u) => u.provider === "local" && u.username.toLowerCase() === username.toLowerCase(),
         );
         if (!user || !verifyPassword(password, user.passwordHash)) {
-          addLog("auth", "warning", `本地登入失敗（帳號：${username || "空白"}）`);
+          addLog("auth", "warning", `本地登入失敗（帳號：${username || "空白"}）`, {
+            user: username || "訪客",
+          });
           saveState();
           sendJson(res, 401, { error: "帳號或密碼錯誤" });
           return;
         }
         if (user.enabled === false) {
-          addLog("auth", "warning", `已停用帳號嘗試登入：${user.username}`);
+          addLog("auth", "warning", `已停用帳號嘗試登入：${user.username}`, {
+            user: user.username,
+          });
           saveState();
           sendJson(res, 403, { error: "此帳號已被管理員停用" });
           return;
         }
         user.lastLoginAt = new Date().toISOString();
-        addLog("auth", "info", `使用者登入（本地）：${user.username}`);
+        const ctx = requestLogContext.getStore();
+        if (ctx) {
+          ctx.user = user;
+          ctx.resolved = true;
+        }
+        addLog("auth", "info", `使用者登入（本地）：${user.username}`, { user: user.username });
         saveState();
         setSessionCookie(req, res, user);
         sendJson(res, 200, { ok: true, user: buildPublicUser(user) });
@@ -848,7 +972,12 @@ export function createBgWatcherServer(options = {}) {
           lastLoginAt: nowIso,
         };
         state.users.unshift(user);
-        addLog("auth", "info", `新使用者註冊：${user.username}`);
+        const ctx = requestLogContext.getStore();
+        if (ctx) {
+          ctx.user = user;
+          ctx.resolved = true;
+        }
+        addLog("auth", "info", `新使用者註冊：${user.username}`, { user: user.username });
         saveState();
         setSessionCookie(req, res, user);
         sendJson(res, 201, { ok: true, user: buildPublicUser(user) });
@@ -1015,14 +1144,23 @@ export function createBgWatcherServer(options = {}) {
           }
 
           const user = upsertAuthentikUser(mergedProfile);
+          const ctx = requestLogContext.getStore();
+          if (ctx) {
+            ctx.user = user;
+            ctx.resolved = true;
+          }
           if (user.enabled === false) {
-            addLog("auth", "warning", `已停用 Authentik 使用者嘗試登入：${user.username}`);
+            addLog("auth", "warning", `已停用 Authentik 使用者嘗試登入：${user.username}`, {
+              user: user.username,
+            });
             saveState();
             redirectError("您的帳號已被管理員停用，無法存取服務");
             return;
           }
 
-          addLog("auth", "success", `Authentik SSO 登入成功：${user.username} (${user.role})`);
+          addLog("auth", "success", `Authentik SSO 登入成功：${user.username} (${user.role})`, {
+            user: user.username,
+          });
           saveState();
           setSessionCookie(req, res, user);
           res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
@@ -1039,6 +1177,10 @@ export function createBgWatcherServer(options = {}) {
       if (pathname.startsWith("/api/tra")) {
         const access = requireServiceAccess(req, res, "query:use");
         if (!access.ok) return;
+        const subPath = pathname.replace(/^\/api\/tra\/?/, "");
+        if (subPath && !subPath.endsWith("commons")) {
+          addLog("query", "info", `查詢台鐵 API (${subPath})`, { user: access.user });
+        }
         await handleTraProxy(req, res, pathname);
         return;
       }
@@ -1074,6 +1216,9 @@ export function createBgWatcherServer(options = {}) {
         }
         state.subscriptions = state.subscriptions.filter((s) => s.endpoint !== sub.endpoint);
         state.subscriptions.push(sub);
+        addLog("system", "info", `訂閱關頁 Web Push 推播 (${safeEndpointHost(sub.endpoint)})`, {
+          user: access.user,
+        });
         saveState();
         sendJson(res, 200, { ok: true, subscriptionCount: state.subscriptions.length });
         return;
@@ -1085,6 +1230,9 @@ export function createBgWatcherServer(options = {}) {
         const { endpoint } = await readJsonBody(req);
         if (endpoint) {
           state.subscriptions = state.subscriptions.filter((s) => s.endpoint !== endpoint);
+          addLog("system", "info", `取消關頁 Web Push 推播 (${safeEndpointHost(endpoint)})`, {
+            user: access.user,
+          });
           saveState();
         }
         sendJson(res, 200, { ok: true, subscriptionCount: state.subscriptions.length });
@@ -1107,15 +1255,26 @@ export function createBgWatcherServer(options = {}) {
         if (delaySec > 0) {
           const delayMs = Math.round(delaySec * 1000);
           const sendAtMs = Date.now() + delayMs;
-          addLog("system", "info", `已預約 ${delaySec} 秒後發送關頁測試推播`);
+          const actorMeta = resolveCurrentLogActor({ user: access.user });
+          addLog("system", "info", `已預約 ${delaySec} 秒後發送關頁測試推播`, actorMeta);
           saveState();
           const t = setTimeout(async () => {
             pendingTestTimers.delete(t);
             try {
               const delivery = await broadcastNotification(payload);
-              addLog("system", "info", `延遲測試推播已送出：成功 ${delivery.pushSent} 台 / 失敗 ${delivery.pushFailed} 台`);
+              addLog(
+                "system",
+                "info",
+                `延遲測試推播已送出：成功 ${delivery.pushSent} 台 / 失敗 ${delivery.pushFailed} 台`,
+                actorMeta,
+              );
             } catch (err) {
-              addLog("system", "error", `延遲測試推播失敗：${err instanceof Error ? err.message : String(err)}`);
+              addLog(
+                "system",
+                "error",
+                `延遲測試推播失敗：${err instanceof Error ? err.message : String(err)}`,
+                actorMeta,
+              );
             }
             saveState();
           }, delayMs);
@@ -1173,9 +1332,15 @@ export function createBgWatcherServer(options = {}) {
           expectedBuf.length === candidateBuf.length &&
           crypto.timingSafeEqual(expectedBuf, candidateBuf);
         if (!matched) {
+          addLog("admin", "warning", "管理員後台密碼驗證失敗");
+          saveState();
           sendJson(res, 401, { ok: false, error: "管理員密碼錯誤", authRequired: true });
           return;
         }
+        const ctx = requestLogContext.getStore();
+        if (ctx) ctx.adminByPassword = true;
+        addLog("admin", "info", "管理員已透過密碼驗證進入後台");
+        saveState();
         sendJson(res, 200, { ok: true, authRequired: true, authenticated: true });
         return;
       }
@@ -1562,9 +1727,12 @@ export function createBgWatcherServer(options = {}) {
           return;
         }
         const intervalSec = clampIntervalSec(hasRequestedInterval ? requestedInterval : Math.max(30, minSec));
+        const taskActor = resolveCurrentLogActor({ user: access.user });
         const task = {
           id: `bg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           ownerId: clientId,
+          ownerUsername: taskActor.user,
+          createdIp: taskActor.ip,
           fromStation: String(body.fromStation),
           toStation: String(body.toStation),
           date: String(body.date),
@@ -1696,6 +1864,7 @@ export function createBgWatcherServer(options = {}) {
     } catch (err) {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     }
+    });
   });
 
   return {
@@ -1720,7 +1889,9 @@ const isEntrypoint =
 if (isEntrypoint) {
   const port = Number(process.env.PORT) || 7241;
   const host = process.env.HOST || "127.0.0.1";
-  const instance = createBgWatcherServer();
+  const instance = createBgWatcherServer({
+    logToConsole: process.env.LOG_TO_CONSOLE !== "false",
+  });
   instance.server.listen(port, host, () => {
     console.log(`TRA-Redesign 後台盯票與推播伺服器已啟動: http://${host}:${port}`);
     console.log(`管理員後台網址: http://${host}:${port}/admin`);

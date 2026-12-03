@@ -172,7 +172,7 @@ const filteredLogs = computed(() => {
       return false;
     }
     if (kw) {
-      const hay = `${entry.time} ${entry.taskId} ${entry.level} ${entry.text}`.toLowerCase();
+      const hay = `${entry.time} ${entry.taskId} ${entry.level} ${entry.user || ""} ${entry.ip || ""} ${entry.text}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -1293,7 +1293,7 @@ onUnmounted(() => {
         <v-col cols="12" sm="6">
           <v-text-field
             v-model="logKeyword"
-            label="搜尋關鍵字（訊息內容 / 任務 ID / 車次）"
+            label="搜尋關鍵字（訊息 / 任務 ID / User / IP / 車次）"
             prepend-inner-icon="ua:searchToX"
             clearable
             hide-details
@@ -1320,6 +1320,12 @@ onUnmounted(() => {
             </v-chip>
             <v-chip size="x-small" :color="entry.level" variant="tonal">
               {{ entry.level }}
+            </v-chip>
+            <v-chip v-if="entry.user" size="x-small" color="primary" variant="tonal" prepend-icon="ua:user">
+              {{ entry.user }}
+            </v-chip>
+            <v-chip v-if="entry.ip" size="x-small" color="info" variant="outlined" prepend-icon="ua:explore">
+              {{ entry.ip }}
             </v-chip>
             <code class="text-caption text-medium-emphasis">{{ entry.taskId }}</code>
           </div>

@@ -8,8 +8,10 @@ import {
   buildPublicUser,
   createPkcePair,
   defaultPermissionsForRole,
+  extractClientIp,
   hashPassword,
   normalizeAuthConfig,
+  normalizeIp,
   parseCookies,
   sanitizePermissions,
   signSignedToken,
@@ -494,5 +496,167 @@ describe("Authentik SSO, user management, permissions & accessMode enforcement",
       headers: adminHeaders,
     });
     expect(delRes.status).toBe(200);
+  });
+
+  it("extracts real client IP behind Reverse Proxy and records IP + User in audit and task logs", async () => {
+    expect(normalizeIp("::ffff:192.0.2.10")).toBe("192.0.2.10");
+    expect(normalizeIp("[2001:db8::5]:44321")).toBe("2001:db8::5");
+    expect(normalizeIp("203.0.113.5:51234")).toBe("203.0.113.5");
+    expect(normalizeIp("_hidden")).toBe("");
+    expect(normalizeIp("not-an-ip")).toBe("");
+
+    expect(
+      extractClientIp({
+        headers: {
+          "cf-connecting-ip": "198.51.100.99",
+          "x-forwarded-for": "203.0.113.1, 10.0.0.2",
+          "x-real-ip": "10.0.0.2",
+        },
+        socket: { remoteAddress: "::ffff:127.0.0.1" },
+      }),
+    ).toBe("198.51.100.99");
+
+    expect(
+      extractClientIp({
+        headers: {
+          "x-forwarded-for": "unknown, 203.0.113.45, 172.16.0.1",
+        },
+        socket: { remoteAddress: "::ffff:127.0.0.1" },
+      }),
+    ).toBe("203.0.113.45");
+
+    expect(
+      extractClientIp({
+        headers: {
+          forwarded: 'for="[2001:db8:cafe::1]:8443";proto=https, for=10.0.0.1',
+        },
+        socket: { remoteAddress: "::ffff:127.0.0.1" },
+      }),
+    ).toBe("2001:db8:cafe::1");
+
+    expect(
+      extractClientIp(
+        {
+          headers: { "x-forwarded-for": "203.0.113.45" },
+          socket: { remoteAddress: "::ffff:127.0.0.1" },
+        },
+        { trustProxy: false },
+      ),
+    ).toBe("127.0.0.1");
+
+    const instance = setupTestServer(async (url) => {
+      if (String(url).endsWith("/commons")) {
+        return new Response(
+          JSON.stringify({
+            status: 0,
+            data: { bookTktMinDays: [0], bookTktMaxDays: [28], nonReservedSeatDates: [] },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ status: 0, data: [] }), { status: 200 });
+    });
+    await new Promise((resolve) => instance.server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${instance.server.address().port}`;
+
+    // Admin creates user from proxy IP 10.20.30.40
+    const createRes = await fetch(`${base}/api/admin/users`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-password": "admin-pass-xyz",
+        "x-forwarded-for": "10.20.30.40, 127.0.0.1",
+      },
+      body: JSON.stringify({
+        username: "proxy_tester",
+        password: "tester-password",
+        role: "user",
+      }),
+    });
+    expect(createRes.status).toBe(201);
+
+    // User logs in behind Reverse Proxy (X-Forwarded-For client 203.0.113.77)
+    const jar = {};
+    const loginRes = await fetch(`${base}/api/auth/login-local`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "203.0.113.77, 172.18.0.5",
+        "x-real-ip": "172.18.0.5",
+      },
+      body: JSON.stringify({ username: "proxy_tester", password: "tester-password" }),
+    });
+    expect(loginRes.status).toBe(200);
+    updateCookieJar(jar, loginRes.headers);
+
+    // User runs a TRA query from Reverse Proxy IP 203.0.113.77
+    const seatRes = await fetch(`${base}/api/tra/qryseat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookieHeader(jar),
+        "x-forwarded-for": "203.0.113.77, 172.18.0.5",
+      },
+      body: JSON.stringify({}),
+    });
+    expect(seatRes.status).toBe(200);
+
+    // User creates a background watcher task (skipping immediate check first so we can test scheduler check too)
+    const futureDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(Date.now() + 2 * 86400 * 1000));
+    const taskRes = await fetch(`${base}/api/bg/tasks`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookieHeader(jar),
+        "x-forwarded-for": "203.0.113.77, 172.18.0.5",
+      },
+      body: JSON.stringify({
+        fromStation: "1000",
+        toStation: "1020",
+        date: futureDate,
+        startTime: "08:00",
+        endTime: "12:00",
+        runImmediately: false,
+      }),
+    });
+    expect(taskRes.status).toBe(201);
+    const createdTask = (await taskRes.json()).task;
+
+    // Trigger background check directly outside HTTP request context (like ticker)
+    await instance.runTaskCheck(createdTask.id);
+
+    const overviewRes = await fetch(`${base}/api/admin/overview`, {
+      headers: { "x-admin-password": "admin-pass-xyz" },
+    });
+    const overview = await overviewRes.json();
+
+    const adminCreateLog = overview.logs.find((l) => l.text.includes("管理員新增使用者：proxy_tester"));
+    expect(adminCreateLog?.ip).toBe("10.20.30.40");
+    expect(adminCreateLog?.user).toBe("管理員(密碼)");
+
+    const loginLog = overview.logs.find((l) => l.text.includes("使用者登入（本地）：proxy_tester"));
+    expect(loginLog?.ip).toBe("203.0.113.77");
+    expect(loginLog?.user).toBe("proxy_tester");
+
+    const queryLog = overview.logs.find((l) => l.taskId === "query" && l.text.includes("qryseat"));
+    expect(queryLog?.ip).toBe("203.0.113.77");
+    expect(queryLog?.user).toBe("proxy_tester");
+
+    const createTaskLog = overview.logs.find(
+      (l) => l.taskId === createdTask.id && l.text.includes("建立後台盯票"),
+    );
+    expect(createTaskLog?.ip).toBe("203.0.113.77");
+    expect(createTaskLog?.user).toBe("proxy_tester");
+
+    const scheduledLog = overview.logs.find(
+      (l) => l.taskId === createdTask.id && !l.text.includes("建立後台盯票"),
+    );
+    expect(scheduledLog?.ip).toBe("203.0.113.77 (排程)");
+    expect(scheduledLog?.user).toBe("proxy_tester");
   });
 });

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import net from "node:net";
 
 export const PERMISSION_KEYS = [
   "query:use",
@@ -290,4 +291,102 @@ export function normalizeAuthConfig(raw = {}, env = process.env) {
     jwksUri: String(raw.jwksUri ?? "").trim(),
     endSessionEndpoint: String(raw.endSessionEndpoint ?? "").trim(),
   };
+}
+
+/**
+ * Normalizes an IP address literal from Reverse Proxy headers or Node sockets.
+ */
+export function normalizeIp(raw) {
+  let candidate = String(raw || "").trim();
+  if (!candidate) return "";
+  if (candidate.startsWith('"') && candidate.endsWith('"') && candidate.length >= 2) {
+    candidate = candidate.slice(1, -1).trim();
+  }
+  const lower = candidate.toLowerCase();
+  if (!candidate || lower === "unknown" || candidate.startsWith("_")) {
+    return "";
+  }
+  if (candidate.startsWith("[")) {
+    const closeIdx = candidate.indexOf("]");
+    if (closeIdx > 1) {
+      candidate = candidate.slice(1, closeIdx);
+    }
+  } else {
+    const firstColon = candidate.indexOf(":");
+    const lastColon = candidate.lastIndexOf(":");
+    if (firstColon > 0 && firstColon === lastColon && candidate.includes(".")) {
+      candidate = candidate.slice(0, firstColon);
+    }
+  }
+  if (candidate.toLowerCase().startsWith("::ffff:")) {
+    const mapped = candidate.slice(7);
+    if (net.isIPv4(mapped)) {
+      candidate = mapped;
+    }
+  }
+  const zoneIdx = candidate.indexOf("%");
+  if (zoneIdx > 0) {
+    candidate = candidate.slice(0, zoneIdx);
+  }
+  return net.isIP(candidate) ? candidate : "";
+}
+
+function parseRfc7239Forwarded(headerValue) {
+  const entries = String(headerValue || "").split(",");
+  for (const entry of entries) {
+    const directives = entry.split(";");
+    for (const directive of directives) {
+      const eq = directive.indexOf("=");
+      if (eq <= 0) continue;
+      if (directive.slice(0, eq).trim().toLowerCase() === "for") {
+        const ip = normalizeIp(directive.slice(eq + 1));
+        if (ip) return ip;
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * Extracts real client IP behind Reverse Proxies (Cloudflare, Nginx, Caddy, Traefik, Vite).
+ */
+export function extractClientIp(req, { trustProxy = true } = {}) {
+  if (!req) return "";
+  const headers = req.headers || {};
+
+  if (trustProxy) {
+    for (const name of ["cf-connecting-ip", "true-client-ip"]) {
+      const val = headers[name];
+      const raw = Array.isArray(val) ? val[0] : val;
+      const ip = normalizeIp(raw);
+      if (ip) return ip;
+    }
+
+    const xff = headers["x-forwarded-for"];
+    const xffRaw = Array.isArray(xff) ? xff.join(",") : String(xff || "");
+    if (xffRaw) {
+      for (const part of xffRaw.split(",")) {
+        const ip = normalizeIp(part);
+        if (ip) return ip;
+      }
+    }
+
+    const forwarded = headers.forwarded;
+    const forwardedRaw = Array.isArray(forwarded) ? forwarded.join(",") : String(forwarded || "");
+    if (forwardedRaw) {
+      const ip = parseRfc7239Forwarded(forwardedRaw);
+      if (ip) return ip;
+    }
+
+    const xRealIp = headers["x-real-ip"];
+    const realRaw = Array.isArray(xRealIp) ? xRealIp[0] : xRealIp;
+    const realIp = normalizeIp(realRaw);
+    if (realIp) return realIp;
+  }
+
+  return (
+    normalizeIp(req.socket?.remoteAddress) ||
+    normalizeIp(req.connection?.remoteAddress) ||
+    "unknown"
+  );
 }
